@@ -520,6 +520,44 @@
   /* CCB v2: tipos de serviço do chamado (com parecer da Segurança do Trabalho) e alçadas de aprovação */
   const TIPOS_PADRAO = [["Elétrica", 1], ["Hidráulica e esgoto", 0], ["Civil (paredes, piso, pintura)", 0], ["Telhado, forro e calhas", 1], ["Ar-condicionado e ventiladores", 0],
     ["Portas, janelas e fechaduras", 0], ["Som e instrumentos", 0], ["Incêndio e segurança", 1], ["Móveis e bancos", 0], ["Jardim e área externa", 0], ["Obra", 1], ["Outros", 0]];
+  /* CCB v2 — importação única da v1: simula (mostra o que vai entrar) e só grava depois da confirmação */
+  function CfgImportarV1() {
+    const [est, setEst] = useState(null);
+    const [res, setRes] = useState(null);
+    const [erro, setErro] = useState("");
+    const [ocupado, setOcupado] = useState(false);
+    const carregar = () => api("importar.estado").then(setEst, e => setErro(e.message));
+    useEffect(() => { carregar(); }, []);
+    async function rodar(acao) {
+      setErro(""); setOcupado(true);
+      try {
+        if (acao === "importar.gravar" && !(await K.confirmar({ titulo: "Importar os dados da v1 agora?", texto: "Entram as casas, os grupos, os usuários (com a mesma senha) e o catálogo de limpeza. Só pode ser feito uma vez.", botao: "Importar" }))) { setOcupado(false); return; }
+        const r = await api(acao, acao === "importar.gravar" ? { confirmar: true } : {});
+        setRes(r); if (r.gravado) { K.avisar("Importação concluída."); carregar(); }
+      } catch (x) { setErro(x.message); }
+      setOcupado(false);
+    }
+    const NOMES = { grupos: "Grupos novos", gruposExistentes: "Grupos que já existiam", casas: "Casas de Oração", casasExistentes: "Casas que já existiam (mesmo código)", casasInativas: "…das quais inativas (entram arquivadas)",
+      usuarios: "Usuários", usuariosPulados: "Usuários não importados", produtos: "Produtos de limpeza novos", produtosAtualizados: "Produtos atualizados", produtosRemovidos: "Produtos de exemplo removidos", fotos: "Fotos de produto", fotosFaltando: "Fotos não encontradas" };
+    if (!est) return h("div", { className: "bloco vazio" }, erro ? h(Aviso, null, erro) : "Carregando…");
+    return h("div", { className: "bloco" },
+      h("div", { className: "bloco-cab" }, h("h2", null, "Importar da versão 1"),
+        h("p", null, "Traz do sistema antigo: grupos, Casas de Oração, usuários (com a mesma senha e os perfis convertidos) e o catálogo de limpeza. Chamados e pedidos de teste não vêm.")),
+      h("div", { className: "bloco-corpo" },
+        h(Aviso, null, erro),
+        est.feito ? h(Aviso, { tipo: "ok" }, "Importação feita em " + K.dataHora(est.feito.em) + ". Apague os dados V1_ do config.php do servidor.")
+        : !est.configurado ? h(Aviso, { tipo: "info" }, "Para importar, o Dev Xclim coloca os dados do banco da v1 no config.php do servidor (nunca aqui na tela).")
+        : h("div", { style: { display: "flex", gap: 8, flexWrap: "wrap" } },
+            h("button", { className: "bt", disabled: ocupado, onClick: () => rodar("importar.simular") }, ocupado ? "Aguarde…" : "1. Simular (não grava nada)"),
+            h("button", { className: "bt bt-marca", disabled: ocupado || !res || res.gravado, onClick: () => rodar("importar.gravar") }, "2. Importar de verdade")),
+        res ? h("div", { style: { marginTop: 14 } },
+          h("b", null, res.gravado ? "Importado:" : "Simulação — é isto que vai entrar:"),
+          h("table", { className: "tabela", style: { marginTop: 8 } }, h("tbody", null,
+            Object.keys(NOMES).filter(k => res.numeros[k]).map(k => h("tr", { key: k }, h("td", null, NOMES[k]), h("td", { style: { textAlign: "right" } }, h("b", null, res.numeros[k])))),
+            Object.keys(res.porPerfil).map(p => h("tr", { key: "p" + p }, h("td", null, "  perfil " + (K.PERFIS[p] || p)), h("td", { style: { textAlign: "right" } }, res.porPerfil[p]))))),
+          res.avisos.length ? h("div", { style: { marginTop: 10 } }, h("b", null, "Avisos"), h("ul", null, res.avisos.map((a, i) => h("li", { key: i }, a)))) : null) : null));
+  }
+
   function CfgChamados({ d, recarregar }) {
     const c = d.config || {};
     const [tipos, setTipos] = useState(() => (c.tipos_servico && c.tipos_servico.length ? c.tipos_servico : TIPOS_PADRAO.map(([nome, s]) => ({ nome, seguranca: !!s })))
@@ -787,7 +825,7 @@
     if (cfg.carregando) return h("div", { className: "vazio" }, "Carregando…");
     if (cfg.erro) return h("div", null, h(Aviso, null, cfg.erro), h("button", { className: "bt", onClick: recarregar }, "Tentar de novo"));
     const d = cfg.dados;
-    const abas = [["empresa", "Dados da organização"], ["chamados", "Chamados e aprovação"], ["checklists", "Checklists de OS"], ["aparencia", "Aparência"], ["numeracao", "Numeração"]];   /* CCB v2 */
+    const abas = [["empresa", "Dados da organização"], ["chamados", "Chamados e aprovação"], ["checklists", "Checklists de OS"], ["aparencia", "Aparência"], ["numeracao", "Numeração"], ["importar", "Importar da v1"]];   /* CCB v2 */
     return h("div", null,
       h("div", { className: "abas", role: "tablist" }, abas.map(([k, t]) => h("button", { key: k, role: "tab", "aria-selected": aba === k, className: "aba" + (aba === k ? " ativa" : ""), onClick: () => setAba(k) }, t))),
       aba === "empresa" ? h(CfgEmpresa, { d, recarregar })
@@ -796,6 +834,7 @@
       : aba === "checklists" ? (K.CfgChecklists ? h(K.CfgChecklists, { d, recarregar }) : null)
       : aba === "aparencia" ? h(CfgAparencia, { d, sessao, setSessao, recarregar })
       : aba === "cadastro" ? h(CfgCadastro, { d })
+      : aba === "importar" ? h(CfgImportarV1, null)
       : h(CfgNumeracao, { d, sessao }));
   }
 

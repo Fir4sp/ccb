@@ -16,4 +16,5 @@ rotear([
     'inicio'   => 'inicio',
     'notificacoes' => 'notificacoes', /* v1.19.0: sino e push */
     'cns'          => 'cns',          /* CCB v2: CNS Limpeza (regras da v1) */
+    'importar'     => 'importar',     /* CCB v2: importação única dos dados da v1 */
 ]);

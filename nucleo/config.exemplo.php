@@ -44,3 +44,11 @@ define('ASAAS_WEBHOOK_TOKEN', 'texto cadastrado no webhook do Asaas');
 define('MAIL_DE',    'eneas@xclim.com.br');
 define('MAIL_NOME',  'SGClim');
 define('MAIL_AVISO', 'eneas@xclim.com.br');  // recebe os pedidos de acesso
+
+/* CCB v2 — importação ÚNICA dos dados da v1 (Configurações › Importar da v1). Preencha só na hora de importar e APAGUE depois.
+   Os valores ficam só aqui no servidor (nunca no GitHub nem no chat). */
+// define('V1_DB_HOST',     'localhost');
+// define('V1_DB_NOME',     'banco_da_v1');
+// define('V1_DB_USUARIO',  'usuario_do_banco_da_v1');
+// define('V1_DB_SENHA',    'senha_do_banco_da_v1');
+// define('V1_ARQUIVOS_DIR', '/home/.../pasta/arquivos/da/v1');   // opcional: fotos dos produtos de limpeza

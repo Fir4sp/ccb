@@ -34,3 +34,4 @@ INSERT INTO usuario_grupos (tenant_id,usuario_id,perfil,grupo_id) VALUES (1,8,'o
 echo "== Fase 2: CNS Limpeza"; node testes/fluxo_fase2_cns.js "$SAIDA"
 echo "== Fase 3: visitas do CNS como OS e Área da Casa de Oração"; node testes/fluxo_fase3.js "$SAIDA"
 echo "== Coordenação limitada ao grupo"; node testes/fluxo_fase4_grupo.js "$SAIDA"
+echo "== Importação da v1 (banco fictício)"; bash testes/v1/preparar.sh; node testes/fluxo_fase5_importar.js "$SAIDA"
