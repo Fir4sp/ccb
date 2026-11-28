@@ -1,0 +1,52 @@
+SISTEMA CCB v__VERSAO__ — INSTALAÇÃO NO ENDEREÇO DE TESTE (__ENDERECO__)
+=========================================================================
+
+O que este pacote faz: instala o sistema novo num endereço NOVO, com um banco de dados NOVO.
+O ccb.xclim.com.br (v1) continua no ar, sem nenhuma mudança. A importação só LÊ os dados da v1.
+
+Conteúdo:
+  1-banco-de-dados/      -> vai no phpMyAdmin do banco NOVO (não enviar ao site)
+  2-arquivos-do-site/    -> vai para a pasta do subdomínio novo
+  SENHA-PROVISORIA.txt   -> acesso do primeiro login (guarde; não enviar ao site; não colar em chat)
+
+PASSO A PASSO (hPanel da Hostinger)
+-----------------------------------
+0) BACKUP DA v1 (garantia): phpMyAdmin do banco u192849708_ccb > Exportar > Executar. Guarde o arquivo.
+
+1) SUBDOMÍNIO: Sites > xclim.com.br > Domínios > Subdomínios > criar "teste-ccb".
+   Anote a pasta que a Hostinger criar (ex.: public_html/teste-ccb). Confira se o SSL (cadeado) ficou ativo.
+
+2) BANCO NOVO: Bancos de dados > Gerenciamento > criar banco e usuário novos (ex.: u192849708_ccb2).
+   Guarde a senha num lugar seguro. Não mande a senha no chat.
+
+3) ESTRUTURA: phpMyAdmin do banco NOVO > Importar:
+     a) 1_estrutura_completa.sql  > Executar
+     b) 2_criar_organizacao.sql    > Executar
+
+4) ARQUIVOS: Gerenciador de arquivos > pasta do subdomínio novo > enviar TODO o conteúdo de 2-arquivos-do-site
+   (inclusive o .htaccess e as pastas arquivos e _ses). Dica: compacte a pasta em zip, envie e use "Extrair".
+
+5) CONFIGURAÇÃO: na pasta nucleo, copie config.exemplo.php com o nome config.php e edite o config.php:
+     - DB_NOME, DB_USUARIO e DB_SENHA = os dados do banco NOVO (passo 2);
+     - tire as duas barras (//) da linha define('V1_PASTA' ...) e confira o final '/ccb':
+       é o nome da pasta do CCB antigo dentro do public_html (o importador lê sozinho o banco e as fotos da v1,
+       sem você copiar nenhuma senha).
+
+6) TESTE DE SAÚDE: abra https://__ENDERECO__/api.php?acao=saude  -> deve aparecer "ok".
+
+7) PRIMEIRO ACESSO: https://__ENDERECO__ com o e-mail e a senha do SENHA-PROVISORIA.txt. O sistema pede uma senha nova.
+
+8) IMPORTAR DA v1: Configurações > Importar da v1 > "1. Simular" (não grava nada). Confira os números e os avisos.
+   Se estiver certo: "2. Importar de verdade".
+
+9) Apague (ou volte a comentar com //) a linha V1_PASTA do config.php.
+
+10) Saia e entre com o SEU usuário de sempre (o da v1, mesma senha). Em Usuários, desative o usuário "Instalação".
+
+11) TESTAR: chamados, aprovação, OS, CNS Limpeza (pedido, análises, consolidação, separação em PDF, estoque),
+    Visitas CNS, Área da Casa de Oração, e no celular (abrir pelo navegador e "Adicionar à tela inicial").
+
+Observações
+- Este endereço é para TESTE. O que for lançado na v1 depois da importação não vem sozinho; no dia da troca
+  do ccb.xclim.com.br a instalação + importação é refeita (com backup e "pode" do Eneas).
+- Se algo der errado: apague a pasta do subdomínio e o banco NOVO. A v1 não é afetada.

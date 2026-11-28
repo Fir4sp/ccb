@@ -61,6 +61,9 @@ function iniciar_sessao() {
     if (session_status() === PHP_SESSION_ACTIVE) return;
     $dir = dirname(__DIR__) . '/_ses';
     if (!is_dir($dir)) @mkdir($dir, 0700, true);
+    /* CCB v2: sessões e arquivos (fotos, assinaturas) nunca podem ser baixados direto pelo navegador */
+    foreach ([$dir, defined('ARQUIVOS_DIR') ? ARQUIVOS_DIR : null] as $p)
+        if ($p && (is_dir($p) || @mkdir($p, 0750, true)) && !is_file($p . '/.htaccess')) @file_put_contents($p . '/.htaccess', "Require all denied\n");
     session_save_path($dir);
     /* console da plataforma usa outra sessão, com outro cookie:
        estar logado numa empresa não dá acesso ao console, e vice-versa */

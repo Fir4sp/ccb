@@ -19,22 +19,7 @@ define('ARQUIVOS_DIR', dirname(__DIR__) . '/arquivos');
 // define('MOSTRAR_ERROS', false);      // true só em teste: mostra o erro técnico na tela
 
 /* ---------- endereço ---------- */
-define('BASE_PATH', '/');                 // '/' em sgclim.xclim.com.br
-
-/* ---------- assistente de IA (nucleo/ia.php) ---------- */
-define('IA_FORNECEDOR', 'gemini');
-define('IA_CHAVE',      'chave da API do fornecedor');
-// define('IA_MODELO',     'gemini-flash-latest');
-// define('IA_PRAZO',      80);           // segundos por pedido
-// define('IA_PENSAMENTO', 'baixo');
-// define('IA_LIMITE_DIA', 150);          // pedidos por empresa por dia
-// define('IA_URL_BASE',   'https://generativelanguage.googleapis.com/v1beta/models/');
-
-/* ---------- cobrança Asaas (nucleo/asaas.php) ---------- */
-define('ASAAS_AMBIENTE',      'producao');  // 'producao' ou 'sandbox' (teste)
-define('ASAAS_CHAVE',         '$aact_...');
-define('ASAAS_WEBHOOK_TOKEN', 'texto cadastrado no webhook do Asaas');
-// define('ASAAS_URL', '...');               // opcional
+define('BASE_PATH', '/');                 // '/' quando o sistema fica na raiz do (sub)domínio
 
 /* ---------- acesso do Claude por chave (v1.37.0, nucleo/base.php › ponte_usuario) ---------- */
 // define('PONTE_CHAVE',   'texto aleatório com 32 ou mais caracteres');   // o mesmo cadastrado no ambiente do Claude
@@ -42,13 +27,9 @@ define('ASAAS_WEBHOOK_TOKEN', 'texto cadastrado no webhook do Asaas');
 
 /* ---------- e-mail (nucleo/email.php) ---------- */
 define('MAIL_DE',    'eneas@xclim.com.br');
-define('MAIL_NOME',  'SGClim');
+define('MAIL_NOME',  'Sistema CCB');
 define('MAIL_AVISO', 'eneas@xclim.com.br');  // recebe os pedidos de acesso
 
-/* CCB v2 — importação ÚNICA dos dados da v1 (Configurações › Importar da v1). Preencha só na hora de importar e APAGUE depois.
-   Os valores ficam só aqui no servidor (nunca no GitHub nem no chat). */
-// define('V1_DB_HOST',     'localhost');
-// define('V1_DB_NOME',     'banco_da_v1');
-// define('V1_DB_USUARIO',  'usuario_do_banco_da_v1');
-// define('V1_DB_SENHA',    'senha_do_banco_da_v1');
-// define('V1_ARQUIVOS_DIR', '/home/.../pasta/arquivos/da/v1');   // opcional: fotos dos produtos de limpeza
+/* CCB v2 — importação ÚNICA dos dados da v1 (Configurações › Importar da v1). Ligue só na hora de importar e APAGUE depois.
+   Basta dizer onde está a pasta do CCB antigo: o importador lê sozinho o config da v1 (nenhuma senha é copiada). */
+// define('V1_PASTA', dirname(__DIR__, 2) . '/ccb');   // pasta do sistema antigo (vizinha desta), confira o nome no Gerenciador de arquivos

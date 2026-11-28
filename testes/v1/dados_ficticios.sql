@@ -1,4 +1,4 @@
--- Dados FICTÍCIOS da v1 para testar a importação (nenhum dado real). Senha de todos: SenhaV1abc (só teste).
+-- Dados FICTÍCIOS da v1 para testar a importação (nenhum dado real). Senha de todos: SenhaV1abc (só teste), em Argon2id como a v1 grava.
 SET NAMES utf8mb4;
 INSERT INTO tenants (id, nome, slug) VALUES (1, 'CCB Setor Teste V1', 'teste-v1');
 INSERT INTO perfis (codigo, nome, escopo) VALUES ('administrador','Administrador','tenant'),('casa_oracao','Casa de Oração','casa'),
@@ -11,13 +11,13 @@ INSERT INTO casas_oracao (id, tenant_id, grupo_id, codigo, nome, endereco, bairr
  (2, 1, 1, 'CO-77', 'Vila Nova Teste', 'Rua B, 20', NULL, 'Cidade Teste', NULL, NULL, 1),
  (3, 1, 2, 'CO-90', 'Recanto Teste', 'Rua C, 30', NULL, 'Cidade Teste', NULL, NULL, 0);
 INSERT INTO usuarios (id, tenant_id, nome, email, senha_hash, trocar_senha, ativo) VALUES
- (1, 1, 'Admin V1', 'admin@t.test', '$2y$10$FS3OP4ELc1HSrPywlpvyo.Cph3DyShzETT2yZRUdlzyS3xh55qOwO', 0, 1),
- (2, 1, 'Mário Coordenação 9.4', 'mario.v1@t.test', '$2y$10$FS3OP4ELc1HSrPywlpvyo.Cph3DyShzETT2yZRUdlzyS3xh55qOwO', 0, 1),
- (3, 1, 'Nair Orientadora', 'nair.v1@t.test', '$2y$10$FS3OP4ELc1HSrPywlpvyo.Cph3DyShzETT2yZRUdlzyS3xh55qOwO', 0, 1),
- (4, 1, 'Ivo Casa', 'ivo.v1@t.test', '$2y$10$FS3OP4ELc1HSrPywlpvyo.Cph3DyShzETT2yZRUdlzyS3xh55qOwO', 0, 1),
- (5, 1, 'Edu Engenharia', 'edu.v1@t.test', '$2y$10$FS3OP4ELc1HSrPywlpvyo.Cph3DyShzETT2yZRUdlzyS3xh55qOwO', 1, 1),
- (6, 1, 'Bia Gestão e Casa', 'bia.v1@t.test', '$2y$10$FS3OP4ELc1HSrPywlpvyo.Cph3DyShzETT2yZRUdlzyS3xh55qOwO', 0, 1),
- (7, 1, 'Zé Inativo', 'ze.v1@t.test', '$2y$10$FS3OP4ELc1HSrPywlpvyo.Cph3DyShzETT2yZRUdlzyS3xh55qOwO', 0, 0);
+ (1, 1, 'Admin V1', 'admin@t.test', '$argon2id$v=19$m=65536,t=4,p=1$L3loaEk4aUpFWGdvNzFWbw$WNbqq9OD3spcySreVtWXbMttBJvajgtka9UclVYuI1w', 0, 1),
+ (2, 1, 'Mário Coordenação 9.4', 'mario.v1@t.test', '$argon2id$v=19$m=65536,t=4,p=1$L3loaEk4aUpFWGdvNzFWbw$WNbqq9OD3spcySreVtWXbMttBJvajgtka9UclVYuI1w', 0, 1),
+ (3, 1, 'Nair Orientadora', 'nair.v1@t.test', '$argon2id$v=19$m=65536,t=4,p=1$L3loaEk4aUpFWGdvNzFWbw$WNbqq9OD3spcySreVtWXbMttBJvajgtka9UclVYuI1w', 0, 1),
+ (4, 1, 'Ivo Casa', 'ivo.v1@t.test', '$argon2id$v=19$m=65536,t=4,p=1$L3loaEk4aUpFWGdvNzFWbw$WNbqq9OD3spcySreVtWXbMttBJvajgtka9UclVYuI1w', 0, 1),
+ (5, 1, 'Edu Engenharia', 'edu.v1@t.test', '$argon2id$v=19$m=65536,t=4,p=1$L3loaEk4aUpFWGdvNzFWbw$WNbqq9OD3spcySreVtWXbMttBJvajgtka9UclVYuI1w', 1, 1),
+ (6, 1, 'Bia Gestão e Casa', 'bia.v1@t.test', '$argon2id$v=19$m=65536,t=4,p=1$L3loaEk4aUpFWGdvNzFWbw$WNbqq9OD3spcySreVtWXbMttBJvajgtka9UclVYuI1w', 0, 1),
+ (7, 1, 'Zé Inativo', 'ze.v1@t.test', '$argon2id$v=19$m=65536,t=4,p=1$L3loaEk4aUpFWGdvNzFWbw$WNbqq9OD3spcySreVtWXbMttBJvajgtka9UclVYuI1w', 0, 0);
 INSERT INTO usuarios_perfis (tenant_id, usuario_id, perfil_id, grupo_id) VALUES
  (1, 1, (SELECT id FROM perfis WHERE codigo='administrador'), NULL),
  (1, 2, (SELECT id FROM perfis WHERE codigo='coordenacao_manutencao'), 2),

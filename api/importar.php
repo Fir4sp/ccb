@@ -3,9 +3,11 @@
    Traz: grupos, Casas de Oração, usuários (com a MESMA senha, perfis convertidos e grupos/casas) e o catálogo de limpeza
    (com as fotos, se a pasta de arquivos da v1 estiver configurada). Chamados, obras e pedidos de teste NÃO vêm.
 
-   Como ligar (no servidor, só no nucleo/config.php — nunca no GitHub):
-     define('V1_DB_HOST', 'localhost'); define('V1_DB_NOME', '...'); define('V1_DB_USUARIO', '...'); define('V1_DB_SENHA', '...');
-     define('V1_ARQUIVOS_DIR', '/caminho/da/pasta/arquivos/da/v1');   // opcional: fotos dos produtos
+   Como ligar (no servidor, só no nucleo/config.php — nunca no GitHub), um dos dois jeitos:
+     1) define('V1_PASTA', '/caminho/da/pasta/do/ccb/antigo');   // o importador lê sozinho o nucleo/config/config.local.php da v1
+                                                                  // e as fotos de nucleo/arquivos — nenhuma senha é copiada
+     2) define('V1_DB_HOST', ...); define('V1_DB_NOME', ...); define('V1_DB_USUARIO', ...); define('V1_DB_SENHA', ...);
+        define('V1_ARQUIVOS_DIR', '...');   // opcional: fotos dos produtos
    Depois de importar, apague essas linhas do config.php.
 
    Ações (só administrador): estado · simular (faz tudo e desfaz, mostrando o que aconteceria) · gravar {confirmar:true}.
@@ -21,16 +23,34 @@ const IMP_PERFIS = [
 /* perfil principal (define a tela inicial): o primeiro desta lista que a pessoa tiver */
 const IMP_ORDEM = ['admin', 'coord', 'gestao', 'procurador', 'seguranca', 'coord_cns', 'orientadora', 'compras', 'tecnico', 'cliente'];
 
-function imp_configurado() { return defined('V1_DB_NOME') && defined('V1_DB_USUARIO') && defined('V1_DB_SENHA'); }
+/* dados de acesso da v1: lidos do config.local.php da própria v1 (V1_PASTA) ou dos V1_DB_* */
+function imp_cfg() {
+    static $c = null;
+    if ($c !== null) return $c;
+    if (defined('V1_PASTA')) {
+        $arq = rtrim(V1_PASTA, '/') . '/nucleo/config/config.local.php';
+        $v = is_file($arq) ? (include $arq) : null;
+        if (!is_array($v) || !is_array($v['db'] ?? null)) return $c = false;
+        $db = $v['db'];
+        return $c = ['host' => ($db['host'] ?? 'localhost') . (!empty($db['port']) ? ';port=' . (int) $db['port'] : ''), 'nome' => $db['nome'] ?? '', 'usuario' => $db['usuario'] ?? '', 'senha' => $db['senha'] ?? '',
+                     'arquivos' => is_string($v['pasta_arquivos'] ?? null) && $v['pasta_arquivos'] !== '' ? $v['pasta_arquivos'] : rtrim(V1_PASTA, '/') . '/nucleo/arquivos'];
+    }
+    if (defined('V1_DB_NOME') && defined('V1_DB_USUARIO') && defined('V1_DB_SENHA'))
+        return $c = ['host' => defined('V1_DB_HOST') ? V1_DB_HOST : 'localhost', 'nome' => V1_DB_NOME, 'usuario' => V1_DB_USUARIO, 'senha' => V1_DB_SENHA,
+                     'arquivos' => defined('V1_ARQUIVOS_DIR') ? V1_ARQUIVOS_DIR : null];
+    return $c = false;
+}
+function imp_configurado() { return (bool) imp_cfg(); }
 
 function imp_v1() {
-    if (!imp_configurado()) erro('A importação não está ligada: faltam os dados do banco da v1 no config.php do servidor.');
+    $c = imp_cfg();
+    if (!$c) erro(defined('V1_PASTA') ? 'Não achei o config.local.php da v1 na pasta informada em V1_PASTA. Confira o caminho.' : 'A importação não está ligada: falta V1_PASTA no config.php do servidor.');
     static $pdo = null;
     if ($pdo) return $pdo;
     try {
-        $pdo = new PDO('mysql:host=' . (defined('V1_DB_HOST') ? V1_DB_HOST : 'localhost') . ';dbname=' . V1_DB_NOME . ';charset=utf8mb4', V1_DB_USUARIO, V1_DB_SENHA,
+        $pdo = new PDO('mysql:host=' . $c['host'] . ';dbname=' . $c['nome'] . ';charset=utf8mb4', $c['usuario'], $c['senha'],
             [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
-    } catch (Throwable $e) { erro('Não consegui abrir o banco da v1. Confira os dados V1_DB_* no config.php do servidor.'); }
+    } catch (Throwable $e) { erro('Não consegui abrir o banco da v1. Confira a pasta (V1_PASTA) ou os dados V1_DB_* no config.php do servidor.'); }
     return $pdo;
 }
 function imp_l($sql, $p = []) { $s = imp_v1()->prepare($sql); $s->execute($p); return $s->fetchAll(); }
@@ -59,8 +79,9 @@ function imp_ler() {
 
 /* copia a foto da v1 para a pasta da v2; devolve o id do anexo ou null */
 function imp_foto($a, $tid, $prodId, $uid, $gravar) {
-    if (!defined('V1_ARQUIVOS_DIR') || !$a) return null;
-    $orig = rtrim(V1_ARQUIVOS_DIR, '/') . '/' . ltrim((string) $a['caminho'], '/');
+    $dirV1 = imp_cfg()['arquivos'] ?? null;
+    if (!$dirV1 || !$a) return null;
+    $orig = rtrim($dirV1, '/') . '/' . ltrim((string) $a['caminho'], '/');
     if (strpos($a['caminho'], '..') !== false || !is_file($orig)) return null;
     if (!$gravar) return -1;   /* simulação: conta, não copia */
     $ext = strtolower(pathinfo($orig, PATHINFO_EXTENSION)) ?: 'jpg';
@@ -170,7 +191,7 @@ function imp_executar($gravar) {
                 else $n['fotosFaltando']++;
             }
         }
-        if ($n['fotosFaltando']) $avisos[] = $n['fotosFaltando'] . ' foto(s) de produto não encontrada(s)' . (defined('V1_ARQUIVOS_DIR') ? ' na pasta de arquivos da v1.' : ': a pasta de arquivos da v1 (V1_ARQUIVOS_DIR) não está configurada.');
+        if ($n['fotosFaltando']) $avisos[] = $n['fotosFaltando'] . ' foto(s) de produto não encontrada(s)' . (!empty(imp_cfg()['arquivos']) ? ' na pasta de arquivos da v1.' : ': a pasta de arquivos da v1 não está configurada.');
         if ($gravar) {
             require_once dirname(__DIR__) . '/nucleo/ccb1/ponte.php';
             \Ccb\cns_sincronizar_dmls($tid);   /* um DML para cada casa nova */
@@ -197,7 +218,7 @@ function imp_feito($tid) {
 return [
     'estado' => function ($d) {
         exigir_perfil('admin');
-        return ['configurado' => imp_configurado(), 'fotos' => defined('V1_ARQUIVOS_DIR'), 'feito' => imp_feito(tenant())];
+        return ['configurado' => imp_configurado(), 'fotos' => !empty((imp_cfg() ?: [])['arquivos']), 'feito' => imp_feito(tenant())];
     },
     'simular' => function ($d) {
         exigir_perfil('admin');
