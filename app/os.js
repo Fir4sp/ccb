@@ -72,7 +72,8 @@
   /* =================================================================
      TELA PRINCIPAL
      ================================================================= */
-  function OrdensServico({ sessao, ir }) {
+  function OrdensServico({ sessao, ir, modo }) {
+    const vis_ = modo === "visita";   /* CCB v2: tela das visitas do CNS Limpeza */
     const ehEscritorio = !K.soTecnico(sessao);   /* v1.22.0 */
     const [op, setOp] = useState(null);
     const [resumo, setResumo] = useState(null);
@@ -87,12 +88,14 @@
     const setVis = v => { setVisRaw(v); try { localStorage.setItem("k_os_vis", v); } catch (e) {} };
     const [verHoje, setVerHoje] = useState(false);
 
-    useEffect(() => { api("os.opcoes").then(setOp, e => K.avisar(e.message, true)); }, []);
-    function carregarResumo() { api("os.resumo").then(setResumo, () => {}); }
+    const [cfgVis, setCfgVis] = useState(false);
+    function carregarOp() { api("os.opcoes", { modo: modo || "" }).then(setOp, e => K.avisar(e.message, true)); }
+    useEffect(carregarOp, []);
+    function carregarResumo() { api("os.resumo", { modo: modo || "" }).then(setResumo, () => {}); }
     function carregar() {
       const n = ++pedido.current;
       setLista(l => Object.assign({}, l, { carregando: true, erro: "" }));
-      api("os.listar", { grupo, busca: busca.trim() }).then(
+      api("os.listar", { grupo, busca: busca.trim(), modo: modo || "" }).then(
         d => { if (n === pedido.current) setLista({ carregando: false, erro: "", dados: d }); },
         e => { if (n === pedido.current) setLista({ carregando: false, erro: e.message, dados: null }); });
     }
@@ -109,7 +112,7 @@
         card("agendadas", "Agendadas", resumo && resumo.agendadas),
         card("execucao", "Em execução", resumo && resumo.execucao),
         card("pendencia", "Com pendência", resumo && resumo.pendencia),
-        card("faturar", "A faturar", resumo && resumo.faturar),
+        vis_ ? null : card("faturar", "A finalizar", resumo && resumo.faturar),
         card("concluidasMes", "Concluídas no mês", resumo && resumo.concluidasMes)),
 
       resumo && resumo.hoje.length ? h("div", { className: "bloco os-hoje-bloco", style: { marginBottom: 16 } },
@@ -143,18 +146,19 @@
         h("select", { className: "entrada-texto", value: grupo, onChange: e => setGrupo(e.target.value), "aria-label": "Filtrar" },
           h("option", { value: "abertas" }, "Em aberto"), h("option", { value: "" }, "Todas"),
           h("option", { value: "agendadas" }, "Agendadas"), h("option", { value: "execucao" }, "Em execução"), h("option", { value: "pendencia" }, "Com pendência"),
-          h("option", { value: "faturar" }, "A faturar"), h("option", { value: "concluidasMes" }, "Concluídas no mês")),
+          vis_ ? null : h("option", { value: "faturar" }, "A finalizar"), h("option", { value: "concluidasMes" }, "Concluídas no mês")),
         h("div", { className: "tf-seg os-vis", role: "group", "aria-label": "Visualização" },
           h("button", { type: "button", className: "seg" + (vis === "lista" ? " on" : ""), "aria-pressed": vis === "lista", onClick: () => setVis("lista") }, "Lista"),
           h("button", { type: "button", className: "seg" + (vis === "cartoes" ? " on" : ""), "aria-pressed": vis === "cartoes", onClick: () => setVis("cartoes") }, "Cartões")),
         h("div", { style: { flex: 1 } }),
-        ehEscritorio ? h("button", { className: "bt bt-marca", onClick: () => setNova(true), disabled: !op }, "Nova OS") : null),
+        vis_ && op && op.podeChecklists ? h("button", { className: "bt", onClick: () => setCfgVis(true) }, "Checklists de visita") : null,
+        ehEscritorio ? h("button", { className: "bt bt-marca", onClick: () => setNova(true), disabled: !op }, vis_ ? "Nova visita" : "Nova OS") : null),
 
       lista.erro ? h("div", { className: "bloco vazio" }, h(Aviso, null, lista.erro), h("button", { className: "bt", onClick: carregar }, "Tentar de novo"))
       : !lista.dados ? h("div", { className: "bloco vazio" }, "Carregando…")
-      : !itens.length ? h("div", { className: "bloco vazio" }, h("strong", null, "Nenhuma OS aqui."), ehEscritorio ? "Crie a primeira pelo botão Nova OS, a partir de um chamado aprovado." : "")
+      : !itens.length ? h("div", { className: "bloco vazio" }, h("strong", null, vis_ ? "Nenhuma visita aqui." : "Nenhuma OS aqui."), ehEscritorio ? (vis_ ? "Crie a primeira pelo botão Nova visita." : "Crie a primeira pelo botão Nova OS, a partir de um chamado aprovado.") : "")
       : vis === "lista" ? h("div", { className: "bloco" }, h("div", { className: "tabela-caixa", style: { opacity: lista.carregando ? .6 : 1 } }, h("table", { className: "tabela os-tab" },
-          h("thead", null, h("tr", null, h("th", null, "Nº"), h("th", null, "Casa de Oração"), h("th", null, "Serviço"), h("th", null, "Previsão"), h("th", null, "Equipe"), h("th", null, "Progresso"), h("th", null, "Status"))),
+          h("thead", null, h("tr", null, h("th", null, "Nº"), h("th", null, "Casa de Oração"), h("th", null, "Serviço"), h("th", null, "Previsão"), h("th", null, vis_ ? "Quem visita" : "Equipe"), h("th", null, "Progresso"), h("th", null, "Status"))),
           h("tbody", null, itens.map(o => {
             const eq = (o.tecnicos || []).length ? o.tecnicos : (o.executores || []);
             return h("tr", { key: o.id, className: "os-lin", onClick: () => setAberta(o.id), tabIndex: 0, onKeyDown: e => { if (e.key === "Enter") setAberta(o.id); } },
@@ -182,8 +186,77 @@
             return eq.length ? h("div", { className: "os-equipe" }, h("span", { className: "tf-resp-avs" }, eq.slice(0, 3).map(t => h(K.Avatar, { key: t.id || t.nome, usuario: t, tam: 26, classe: "tf-resp-av" }))),
               h("span", { className: "cel-sub" }, equipeDe(o))) : h("div", { className: "cel-sub" }, "sem técnico"); })()))),
 
-      nova && op ? h(NovaOS, { op, aoFechar: () => setNova(false), aoCriar: o => { setNova(false); atualizar(); setAberta(o.id); } }) : null,
+      nova && op ? h(vis_ ? NovaVisita : NovaOS, { op, aoFechar: () => setNova(false), aoCriar: o => { setNova(false); atualizar(); setAberta(o.id); } }) : null,
+      cfgVis ? h(CfgChecklistsVisita, { op, aoFechar: () => setCfgVis(false), aoSalvar: () => { setCfgVis(false); carregarOp(); } }) : null,
       aberta && op ? h(DetalheOS, { id: aberta, op, sessao, aoFechar: () => { setAberta(null); atualizar(); } }) : null);
+  }
+
+  /* =================================================================
+     CCB v2 — NOVA VISITA DO CNS (OS do tipo visita, sem chamado)
+     ================================================================= */
+  function NovaVisita({ op, aoFechar, aoCriar }) {
+    const casas = op.casas || [];
+    const [casa, setCasa] = useState(casas.length === 1 ? casas[0].id : 0);
+    const [modelo, setModelo] = useState(op.checklists.length ? op.checklists[0].nome : "");
+    const itensDe = nome => ((op.checklists.find(m => m.nome === nome) || {}).itens || []).slice();
+    const [itens, setItens] = useState(() => itensDe(op.checklists.length ? op.checklists[0].nome : ""));
+    const [f, setF] = useState({ dataPrev: hojeISO(), horaPrev: "", orientacoes: "", contato: "", tecnicos: [] });
+    const [erro, setErro] = useState(""); const [enviando, setEnviando] = useState(false);
+    const mudar = k => v => setF(p => Object.assign({}, p, { [k]: v }));
+    async function criar() {
+      setErro("");
+      if (!casa) return setErro("Escolha a Casa de Oração.");
+      const lista = itens.map(x => x.trim()).filter(Boolean);
+      if (!lista.length) return setErro("O checklist está vazio.");
+      setEnviando(true);
+      try {
+        const o = await api("os.visita.criar", Object.assign({ clienteId: casa, checklist: modelo, etapas: lista.map(n => ({ grupo: modelo || "Visita", nome: n })) }, f));
+        K.avisar("Visita " + o.numero + " criada."); aoCriar(o);
+      } catch (x) { setErro(x.message); setEnviando(false); }
+    }
+    return h(Painel, { titulo: "Nova visita", sub: "Visita do CNS Limpeza a uma Casa de Oração: checklist, fotos, conclusão e assinatura da casa.", largo: true, aoFechar,
+      rodape: [h("button", { key: "c", className: "bt", onClick: aoFechar }, "Cancelar"), h("button", { key: "s", className: "bt bt-marca", onClick: criar, disabled: enviando }, enviando ? "Criando…" : "Criar visita")] },
+      h(Aviso, null, erro),
+      h(Campo, { rotulo: "Casa de Oração" }, h("select", { value: casa, onChange: e => setCasa(Number(e.target.value)), "aria-label": "Casa de Oração" },
+        h("option", { value: 0 }, casas.length ? "Escolha…" : "Nenhuma casa nos seus grupos"),
+        casas.map(c => h("option", { key: c.id, value: c.id }, c.nome + (c.codigo ? " · " + c.codigo : "") + (c.grupo ? " · " + c.grupo : ""))))),
+      h("div", { className: "linha-campos" },
+        h(Campo, { rotulo: "Data da visita" }, h(Texto, { valor: f.dataPrev, aoMudar: mudar("dataPrev"), type: "date" })),
+        h(Campo, { rotulo: "Hora" }, h(Texto, { valor: f.horaPrev, aoMudar: mudar("horaPrev"), type: "time" })),
+        h(Campo, { rotulo: "Contato na casa" }, h(Texto, { valor: f.contato, aoMudar: mudar("contato") }))),
+      op.equipe.length > 1 ? h("div", { className: "campo" }, h("span", null, "Quem faz a visita (se ninguém for marcado, fica você)"),
+        h("div", { className: "chips" }, op.equipe.map(u => { const on = f.tecnicos.indexOf(u.id) >= 0;
+          return h("button", { type: "button", key: u.id, className: "chip" + (on ? " ativo" : ""), "aria-pressed": on,
+            onClick: () => mudar("tecnicos")(on ? f.tecnicos.filter(x => x !== u.id) : f.tecnicos.concat([u.id])) }, (on ? "✓ " : "") + u.nome); }))) : null,
+      h(Campo, { rotulo: "Descrição da visita", dica: "Motivo ou orientações. Sai no relatório." }, h("textarea", { value: f.orientacoes, onChange: e => mudar("orientacoes")(e.target.value) })),
+      h("div", { className: "linha-campos" },
+        h(Campo, { rotulo: "Checklist" }, h("select", { value: modelo, onChange: e => { setModelo(e.target.value); setItens(itensDe(e.target.value)); } },
+          op.checklists.map(m => h("option", { key: m.nome, value: m.nome }, m.nome))))),
+      h(Campo, { rotulo: "Itens do checklist (" + itens.filter(x => x.trim()).length + ")", dica: "Um por linha. Dá para ajustar só nesta visita." },
+        h("textarea", { rows: Math.max(4, itens.length + 1), value: itens.join("\n"), onChange: e => setItens(e.target.value.split("\n")) })));
+  }
+
+  /* checklists das visitas — a Coordenação CNS cria e muda como achar melhor */
+  function CfgChecklistsVisita({ op, aoFechar, aoSalvar }) {
+    const [lista, setLista] = useState(op.checklists.map(m => ({ nome: m.nome, itens: (m.itens || []).join("\n") })));
+    const [erro, setErro] = useState(""); const [enviando, setEnviando] = useState(false);
+    const muda = (i, k, v) => setLista(l => l.map((m, j) => j === i ? Object.assign({}, m, { [k]: v }) : m));
+    async function salvar() {
+      setErro("");
+      const out = lista.filter(m => m.nome.trim()).map(m => ({ nome: m.nome.trim(), itens: m.itens.split("\n").map(x => x.trim()).filter(Boolean) }));
+      if (!out.length) return setErro("Deixe ao menos um checklist.");
+      setEnviando(true);
+      try { await api("os.visita.checklists.salvar", { checklists: out }); K.avisar("Checklists de visita salvos."); aoSalvar(); }
+      catch (x) { setErro(x.message); setEnviando(false); }
+    }
+    return h(Painel, { titulo: "Checklists de visita", sub: "Usados ao criar uma visita do CNS. Mudar aqui não altera visitas já criadas.", largo: true, aoFechar,
+      rodape: [h("button", { key: "c", className: "bt", onClick: aoFechar }, "Cancelar"), h("button", { key: "s", className: "bt bt-marca", onClick: salvar, disabled: enviando }, enviando ? "Salvando…" : "Salvar checklists")] },
+      h(Aviso, null, erro),
+      lista.map((m, i) => h("div", { key: i, className: "os-tarefa-edit" },
+        h(Campo, { rotulo: "Nome" }, h(Texto, { valor: m.nome, aoMudar: v => muda(i, "nome", v) })),
+        h(Campo, { rotulo: "Itens (um por linha)" }, h("textarea", { rows: Math.max(4, m.itens.split("\n").length + 1), value: m.itens, onChange: e => muda(i, "itens", e.target.value) })),
+        h("button", { type: "button", className: "bt bt-leve bt-p bt-perigo", onClick: () => setLista(l => l.filter((_, j) => j !== i)) }, "Remover checklist"))),
+      h("button", { type: "button", className: "bt bt-p", onClick: () => setLista(l => l.concat([{ nome: "", itens: "" }])) }, "+ Checklist"));
   }
 
   /* =================================================================
@@ -437,7 +510,8 @@
     const [canvas, setCanvas] = useState(null);
     const [refazer, setRefazer] = useState(false);
     const [enviando, setEnviando] = useState(false);
-    const titulo = quem === "tecnico" ? "Assinatura do técnico" : "Assinatura do responsável no local";
+    const vis = o.tipo === "visita";
+    const titulo = quem === "tecnico" ? (vis ? "Assinatura de quem fez a visita" : "Assinatura do técnico") : (vis ? "Assinatura do responsável pela Casa de Oração" : "Assinatura do responsável no local");
     if (atual && !refazer) return h("div", { className: "assinatura-feita" },
       h("div", { className: "cel-sub" }, titulo),
       h("img", { src: K.urlAnexo(atual.anexoId), alt: "Assinatura" }),
@@ -473,7 +547,7 @@
     async function finalizar() {
       if (naoFeitas > 0 && !(await K.confirmar({ titulo: "Ainda há " + naoFeitas + " etapa(s) sem concluir", texto: "Finalizar mesmo assim? O escritório verá o que ficou para trás.", botao: "Finalizar" }))) return;
       setEnviando(true);
-      try { const r = await api("os.finalizar", { osId: o.id, conclusao: conc, semCliente: ausente }); K.avisar("Serviço finalizado."); aoSalvar(r); }
+      try { const r = await api("os.finalizar", { osId: o.id, conclusao: conc, semCliente: ausente }); K.avisar(o.tipo === "visita" ? "Visita encerrada." : "Serviço finalizado."); aoSalvar(r); }
       catch (x) { K.avisar(x.message, true); }
       setEnviando(false);
     }
@@ -483,16 +557,16 @@
         h("div", null, h("b", null, o.fotos.length), h("span", null, "fotos")),
         h("div", null, h("b", { className: o.pendenciasAbertas ? "atrasada" : "" }, o.pendenciasAbertas), h("span", null, "pendências")),
         h("div", null, h("b", null, o.materiais.length), h("span", null, "materiais"))),
-      h(Campo, { rotulo: "Conclusão do serviço (obrigatória)", dica: "O que foi feito, como ficou, recomendações à Casa de Oração." },
+      h(Campo, { rotulo: o.tipo === "visita" ? "Conclusão da visita (obrigatória)" : "Conclusão do serviço (obrigatória)", dica: o.tipo === "visita" ? "Como a casa estava, o que foi orientado, o que precisa melhorar." : "O que foi feito, como ficou, recomendações à Casa de Oração." },
         h("textarea", { rows: 4, value: conc, onChange: e => setConc(e.target.value) })),
       h("div", { className: "os-assinaturas" },
         h(BlocoAssinatura, { o, quem: "tecnico", sessao, aoSalvar }),
         h(BlocoAssinatura, { o, quem: "cliente", sessao, aoSalvar })),
       !o.assinaturas.cliente ? h("label", { className: "check" }, h("input", { type: "checkbox", checked: ausente, onChange: e => setAusente(e.target.checked) }), "Responsável da casa ausente (finalizar sem a assinatura)") : null,
-      o.finalizadoEm ? h(Aviso, { tipo: "ok" }, "Serviço finalizado em " + K.dataHora(o.finalizadoEm) + ". " + (o.status === "Serviço finalizado" ? "Aguardando o escritório faturar e concluir." : "")) : null,
+      o.finalizadoEm ? h(Aviso, { tipo: "ok" }, (o.tipo === "visita" ? "Visita encerrada em " : "Serviço finalizado em ") + K.dataHora(o.finalizadoEm) + ". " + (o.status === "Serviço finalizado" ? "Aguardando a coordenação conferir e concluir." : "")) : null,
       h("div", { style: { display: "flex", justifyContent: "flex-end" } },
         h("button", { type: "button", className: "bt bt-marca", disabled: enviando || !conc.trim() || o.status === "Concluída" || o.status === "Cancelada", onClick: finalizar },
-          enviando ? "Finalizando…" : o.finalizadoEm ? "Atualizar conclusão" : "Finalizar serviço")));
+          enviando ? "Finalizando…" : o.finalizadoEm ? "Atualizar conclusão" : o.tipo === "visita" ? "Encerrar visita" : "Finalizar serviço")));
   }
 
   /* relatório da OS (modelo da OS #540) — abre para imprimir/salvar em PDF */
@@ -517,7 +591,7 @@
     const dataServ = o.inicioReal ? K.dataHora(o.inicioReal).slice(0, 10) : dataBR(o.dataPrev);
     const horario = o.inicioReal ? hora(o.inicioReal) + (o.terminoReal ? " – " + hora(o.terminoReal) : "") : (o.horaPrev || "—");
     const ass = (a, rot) => '<div class="ass">' + (a ? '<img src="' + abs(a.anexoId) + '">' : '<div class="ass-vazia"></div>') + '<div class="ass-linha"></div><b>' + es(a ? a.nome : "") + "</b>" + (a && a.cargo ? "<br>" + es(a.cargo) : "") + "<br><span>" + rot + "</span></div>";
-    return '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>OS ' + es(o.numero) + " - " + es(o.clienteNome) + "</title><style>" +
+    return '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>' + (o.tipo === "visita" ? "Visita " : "OS ") + es(o.numero) + " - " + es(o.clienteNome) + "</title><style>" +
       "@page{size:A4;margin:14mm 14mm}*{box-sizing:border-box;font-family:'Segoe UI',Arial,sans-serif}body{margin:0;color:#1a1d21;font-size:12.5px}" +
       "@media screen{body{max-width:960px;margin:0 auto;padding:36px 44px;background:#fff}}@media screen and (max-width:640px){body{padding:16px}}" +   /* v1.27.0: margem na tela do computador */
       ".top{display:flex;justify-content:space-between;gap:16px;border-bottom:3px solid " + cor + ";padding-bottom:12px}.top img{height:44px;max-width:170px;object-fit:contain}.bn{font-size:18px;font-weight:700;color:" + cor + "}" +
@@ -533,17 +607,17 @@
       "</style></head><body>" +
       '<div class="top"><div style="display:flex;gap:12px;align-items:center">' + (e.logoId ? '<img src="' + abs(e.logoId) + '">' : "") + '<div class="bn">' + es(emp.nome || "") + '</div></div><div class="co">' +
         [emp.razao_social, emp.cnpj ? "CNPJ " + emp.cnpj : "", emp.endereco, [emp.telefone, emp.email].filter(Boolean).join(" · ")].filter(Boolean).map(es).join("<br>") + "</div></div>" +
-      "<h1>Relatório de Ordem de Serviço Nº " + es(o.numero) + "</h1>" +
+      (o.tipo === "visita" ? "<h1>Relatório de visita · CNS Limpeza · Nº " + es(o.numero) + "</h1>" : "<h1>Relatório de Ordem de Serviço Nº " + es(o.numero) + "</h1>") +
       '<div class="grid">' +
         "<div><span>Casa de Oração:</span> <b>" + es(o.clienteNome) + "</b></div><div><span>Data:</span> " + es(dataServ) + "</div>" +
         "<div><span>Local:</span> " + es(o.endereco || "—") + "</div><div><span>Horário:</span> " + es(horario) + "</div>" +
-        "<div><span>Contato:</span> " + es(o.contato || "—") + "</div><div><span>Equipe:</span> " + es(equipeDe(o) || "—") + "</div>" +
+        "<div><span>Contato:</span> " + es(o.contato || "—") + "</div><div><span>" + (o.tipo === "visita" ? "Visitado por" : "Equipe") + ":</span> " + es(equipeDe(o) || "—") + "</div>" +
         (o.equipamento ? '<div style="grid-column:1/-1"><span>Equipamento:</span> <b>' + es(o.equipamento.tag + (o.equipLocal ? " · " + o.equipLocal : "")) + "</b>" +
           es([o.equipamento.tipo, o.equipamento.marca, o.equipamento.modelo, o.equipamento.capacidadeBtu ? o.equipamento.capacidadeBtu + " BTU/h" : ""].filter(Boolean).map(x => " · " + x).join("")) + "</div>" : "") +
         "<div><span>Serviço:</span> " + es(o.tipoServico || "—") + "</div><div><span>Status:</span> " + es(o.status) + "</div></div>" +
       '<div class="res"><div><b>' + tarefas.length + "</b>tarefas</div><div><b>" + o.etapasFeitas + "/" + o.etapasTotal + "</b>etapas</div><div><b>" + o.fotos.length + "</b>fotos</div><div><b>" + o.pendenciasAbertas + "</b>pendências</div></div>" +
-      (descricao.trim() ? "<h2>Descrição do serviço</h2><div class=\"txt\">" + br(descricao) + "</div>" : "") +
-      "<h2>Serviços executados</h2>" +
+      (descricao.trim() ? "<h2>" + (o.tipo === "visita" ? "Descrição da visita" : "Descrição do serviço") + "</h2><div class=\"txt\">" + br(descricao) + "</div>" : "") +
+      "<h2>" + (o.tipo === "visita" ? "Checklist da visita" : "Serviços executados") + "</h2>" +
       '<p class="leg"><b>OK</b> = conforme · <b>Não OK</b> = não conforme · <b>NF</b> = não feito · <b>N/A</b> = não se aplica</p>' +
       tarefas.map(t => '<div class="tarefa"><h3>' + es(t.nome) + "</h3><table><tbody>" + t.etapas.map(et => "<tr><td>" + es(et.nome) + '</td><td class="r">' + (stTxt[et.status] || et.status) + "</td></tr>").join("") + "</tbody></table>" +
         gradeFotos(fotosDe(t.etapas.map(et => et.id))) + "</div>").join("") +
@@ -552,7 +626,7 @@
       (o.materiais.length ? "<h2>Materiais utilizados</h2><table><tbody>" + o.materiais.map(m => "<tr><td>" + es(m.material) + '</td><td class="r">' + es(String(m.quantidade).replace(".", ",") + " " + (m.unidade || "")) + "</td></tr>").join("") + "</tbody></table>" : "") +
       /* v1.18.4: diário de obra é interno — não sai no relatório (só a conclusão) */
       (o.conclusao ? "<h2>Conclusão</h2><div class=\"txt\">" + br(o.conclusao) + "</div>" : "") +
-      '<div class="assinaturas">' + ass(o.assinaturas.tecnico, "Técnico responsável") + ass(o.assinaturas.cliente, "Responsável no local") + "</div>" +
+      '<div class="assinaturas">' + ass(o.assinaturas.tecnico, o.tipo === "visita" ? "Orientadora / Coordenação CNS" : "Técnico responsável") + ass(o.assinaturas.cliente, o.tipo === "visita" ? "Responsável pela Casa de Oração" : "Responsável no local") + "</div>" +
       '<div class="noprint"><button onclick="window.print()">Imprimir / Salvar PDF</button></div></body></html>';
   }
 
@@ -618,20 +692,21 @@
       finally { setOcupado(false); }
     }
     async function excluir() {
-      if (!(await K.confirmar({ titulo: "Excluir a OS " + o.numero + "?", texto: "As etapas, o diário e as pendências saem junto. O chamado continua.", botao: "Excluir", perigo: true }))) return;
+      if (!(await K.confirmar({ titulo: "Excluir " + (o.tipo === "visita" ? "a visita " : "a OS ") + o.numero + "?", texto: "As etapas, o diário e as pendências saem junto." + (o.chamadoId ? " O chamado continua." : ""), botao: "Excluir", perigo: true }))) return;
       try { await api("os.excluir", { id: o.id }); K.avisar("OS excluída."); aoFechar(); } catch (x) { K.avisar(x.message, true); }
     }
 
     if (erro) return h(Painel, { titulo: "OS", aoFechar }, h(Aviso, null, erro));
+    const ehVisita = o && o.tipo === "visita";
     if (!o) return h(Painel, { titulo: "OS", aoFechar, largo: true }, h("div", { className: "vazio" }, "Carregando…"));
 
     const tarefas = tarefasDe(o.etapas);
     const statusPermitidos = ehEscritorio ? op.status : op.status.filter(s => s !== "Concluída" && s !== "Cancelada");
 
     return h(Painel, {
-      titulo: "OS " + o.numero + " · " + o.clienteNome, largo: true, aoFechar,
+      titulo: (ehVisita ? "Visita " : "OS ") + o.numero + " · " + o.clienteNome, largo: true, aoFechar,
       sub: (o.tipoServico || "—") + (o.chamadoNumero ? " · chamado " + o.chamadoNumero : ""),
-      rodape: [ehEscritorio ? h("button", { key: "x", className: "bt bt-leve bt-perigo", onClick: excluir }, "Excluir OS") : null, h("div", { key: "esp", style: { flex: 1 } }),
+      rodape: [ehEscritorio && K.temPerfil(sessao, "admin") ? h("button", { key: "x", className: "bt bt-leve bt-perigo", onClick: excluir }, ehVisita ? "Excluir visita" : "Excluir OS") : null, h("div", { key: "esp", style: { flex: 1 } }),
                h("button", { key: "r", className: "bt", onClick: () => abrirRelatorio(o, sessao) }, "Relatório PDF"),
                ehEscritorio ? h("button", { key: "e", className: "bt", onClick: () => setEditando(true) }, "✎ Editar") : null,
                h("button", { key: "f", className: "bt bt-marca", onClick: aoFechar }, "Fechar")],
@@ -675,11 +750,11 @@
         h("b", null, "Descrição do serviço"), h("small", null, " · do chamado " + o.chamadoNumero),
         h("div", { className: "os-desc" }, (o.chamadoDescricao || "").trim() ? o.chamadoDescricao : "O chamado não tem descrição do serviço.")) : null,
       o.chamadoId ? (o.orientacoes ? h("div", { className: "os-orient" }, h("b", null, "Orientações para a equipe: "), o.orientacoes, h("div", { className: "cel-sub" }, "Uso interno: não sai no relatório.")) : null)
-        : (o.orientacoes ? h("div", { className: "os-desc-bloco" }, h("b", null, "Descrição do serviço"), h("div", { className: "os-desc" }, o.orientacoes)) : null),
+        : (o.orientacoes ? h("div", { className: "os-desc-bloco" }, h("b", null, ehVisita ? "Descrição da visita" : "Descrição do serviço"), h("div", { className: "os-desc" }, o.orientacoes)) : null),
       h("div", { className: "os-progresso" }, h(Barra, { o }), h("span", null, o.etapasFeitas + " de " + o.etapasTotal + " etapas (" + pct(o) + "%) · " + o.pendenciasAbertas + " pendência(s) aberta(s)")),
 
       /* tarefas */
-      h("div", { className: "secao-titulo os-secao" }, h("span", null, "Tarefas"), ehEscritorio ? h("button", { type: "button", className: "bt bt-p", onClick: () => setEditando(true) }, "✎ Editar") : null),
+      h("div", { className: "secao-titulo os-secao" }, h("span", null, ehVisita ? "Checklist da visita" : "Tarefas"), ehEscritorio ? h("button", { type: "button", className: "bt bt-p", onClick: () => setEditando(true) }, "✎ Editar") : null),
       /* v1.27.2: legenda do checklist */
       tarefas.length ? h("div", { className: "os-legenda" },
         h("span", null, h("b", { className: "lg-ok" }, "OK"), " conforme"),
@@ -822,7 +897,7 @@
       sub: "O número da OS não muda. O resto pode ser alterado.",
       rodape: [h("button", { key: "c", className: "bt", onClick: aoFechar }, "Cancelar"), h("button", { key: "s", className: "bt bt-marca", onClick: salvar, disabled: enviando }, enviando ? "Salvando…" : "Salvar")] },
       h(Aviso, null, erro),
-      K.CRM && K.CRM.EscolheCliente ? h("div", { className: "campo" }, h("span", null, "Casa de Oração / local do serviço"),
+      K.CRM && K.CRM.EscolheCliente && o.tipo !== "visita" ? h("div", { className: "campo" }, h("span", null, "Casa de Oração / local do serviço"),
         h(K.CRM.EscolheCliente, { valor: cli.id, rotulo: cli.nome, aoEscolher: trocarCliente }),
         h("small", null, "Pode ser a filial onde o serviço é feito." + (o.chamadoNumero ? " A cobrança continua no cliente do chamado " + o.chamadoNumero + "." : ""))) : null,
       /* v1.28.0: equipamento (apartamento / máquina) — é ele que liga a OS ao histórico do equipamento */
@@ -961,4 +1036,7 @@
 
   K.modulos = K.modulos || {};
   K.modulos.os = { titulo: "Ordens de serviço", icone: "os", perfis: ["admin", "coord", "tecnico"], grupo: "Operacional", Tela: OrdensServico };
+  /* CCB v2 fase 3: visitas do CNS Limpeza = OS do tipo visita, na mesma tela da OS */
+  K.modulos.visitas = { titulo: "Visitas CNS", icone: "os", perfis: ["admin", "orientadora", "coord_cns"], grupo: "CNS Limpeza",
+    Tela: props => h(OrdensServico, Object.assign({}, props, { modo: "visita" })) };
 })();

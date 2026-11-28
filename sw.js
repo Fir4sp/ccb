@@ -65,7 +65,7 @@
    - Ao subir versão nova, trocar VERSAO aqui também: o cache antigo é apagado. */
 const VERSAO = "2.0.0";
 const CACHE = "ccb-" + VERSAO;
-const APP = ["vendor", "base", "entrada", "crm", "os", "tarefas", "notificacoes", "limpeza", "empresa", "boot", "pwa"]
+const APP = ["vendor", "base", "entrada", "crm", "os", "tarefas", "notificacoes", "limpeza", "casa", "empresa", "boot", "pwa"]
   .map(n => "./app/" + n + ".js?v=" + VERSAO).concat(["./app/estilo.css?v=" + VERSAO, "./app/limpeza.css?v=" + VERSAO]);
 
 self.addEventListener("install", e => {

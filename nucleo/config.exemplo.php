@@ -15,6 +15,8 @@ define('DB_SENHA',   'senha_do_banco');
 
 /* ---------- pasta das fotos e documentos (fora do GitHub; ideal fora do public_html) ---------- */
 define('ARQUIVOS_DIR', dirname(__DIR__) . '/arquivos');
+// define('ARQUIVO_MAX_MB', 10);        // tamanho máximo de cada foto/arquivo (MB)
+// define('MOSTRAR_ERROS', false);      // true só em teste: mostra o erro técnico na tela
 
 /* ---------- endereço ---------- */
 define('BASE_PATH', '/');                 // '/' em sgclim.xclim.com.br

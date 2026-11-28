@@ -66,7 +66,7 @@ function rotear(array $modulos) {
     } catch (Throwable $e) {
         rotear_desfazer();
         http_response_code(500);
-        $msg = MOSTRAR_ERROS ? $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')'
+        $msg = (defined('MOSTRAR_ERROS') && MOSTRAR_ERROS) ? $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')'
                              : 'Erro interno. Tente de novo; se continuar, avise o suporte.';
         error_log('[KSAAS] ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine());
         echo json_encode(['ok' => false, 'erro' => $msg, 'codigo' => 'INTERNO'], JSON_UNESCAPED_UNICODE);

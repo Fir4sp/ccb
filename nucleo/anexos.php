@@ -3,6 +3,7 @@
    Arquivos ficam em disco: arquivos/<tenant>/<ano>/<mes>/<aleatorio>.<ext>
    O banco guarda só o caminho. Download só via API, conferindo a empresa. */
 if (!defined('KSAAS')) { http_response_code(403); exit; }
+if (!defined('ARQUIVO_MAX_MB')) define('ARQUIVO_MAX_MB', 10);   /* CCB v2: limite por arquivo (MB); o config.php do servidor pode mudar */
 
 const ANEXO_TIPOS = [
     'image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp',

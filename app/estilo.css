@@ -2095,3 +2095,19 @@ html[data-tema="escuro"] .in-quando.atrasada { color: #ff7a7a; }
 .aprov-botoes { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .txt-ok { color: var(--ok, #15803d); }
 .txt-perigo { color: var(--perigo, #b91c1c); }
+
+/* CCB v2 — Área da Casa de Oração */
+.casa-topo { margin: 0 0 16px; }
+.casa-topo small { letter-spacing: .08em; font-weight: 700; color: var(--marca, #1a56db); font-size: .72rem; }
+.casa-topo h1 { margin: 2px 0; font-size: 1.5rem; }
+.casa-topo select { max-width: 420px; margin-top: 4px; }
+.casa .kpis { margin-bottom: 16px; }
+.casa-duas { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+.casa-duas > .bloco { margin: 0 !important; }
+.casa > .bloco { margin-bottom: 16px; }
+.casa-lista { display: flex; flex-direction: column; }
+.casa-item { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--linha, #e5e7eb); }
+.casa-item:last-child { border-bottom: 0; }
+.casa-acoes { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
+.casa-desc { font-size: .9rem; margin-top: 4px; color: var(--tinta-2, #4a5160); }
+@media (max-width: 800px) { .casa-duas { grid-template-columns: 1fr; } .casa-item { flex-direction: column; align-items: flex-start; } }

@@ -10,6 +10,7 @@
             secreto no link, enviada pelo WhatsApp; registra visualização e aprovação do cliente.
    Admin vê e edita valores; coordenação opera sem ver valores; técnico não acessa. */
 if (!defined('KSAAS')) { http_response_code(403); exit; }
+require_once dirname(__DIR__) . '/nucleo/notificacoes.php';   /* CCB v2: aviso à Coordenação do chamado aberto pela casa */
 
 date_default_timezone_set('America/Sao_Paulo');   // v1.12.0: "mês atual" e datas de ganho no horário de Brasília
 
@@ -362,6 +363,64 @@ function orc_gravar($chamadoId, $o, $t, $tid, $uid) {
 }
 
 return [
+
+    /* ---------- CCB v2 fase 3: Área da Casa de Oração (perfil "cliente") ---------- */
+    /* {clienteId?} → as casas da pessoa, os chamados delas, as visitas do CNS e os atendimentos de manutenção */
+    'casa.resumo' => function ($d) {
+        $u = exigir_perfil('cliente');
+        $tid = tenant();
+        $uni = unidades_cliente($u) ?: [];
+        if (!$uni) return ['casas' => [], 'tipos' => [], 'chamados' => [], 'visitas' => [], 'atendimentos' => []];
+        $sel = (int) ($d['clienteId'] ?? 0);
+        $ids = $sel && in_array($sel, $uni, true) ? [$sel] : $uni;
+        $in = implode(',', array_map('intval', $ids));
+        $casas = array_map(function ($r) { return ['id' => (int) $r['id'], 'nome' => $r['nome'], 'codigo' => $r['codigo'], 'grupo' => $r['grupo'], 'endereco' => $r['endereco']]; },
+            linhas("SELECT c.id, c.nome, c.codigo, c.endereco, g.nome AS grupo FROM clientes c LEFT JOIN grupos g ON g.tenant_id = c.tenant_id AND g.id = c.grupo_id
+                     WHERE c.tenant_id = ? AND c.id IN (" . implode(',', $uni) . ") ORDER BY c.nome", [$tid]));
+        $chamados = array_map(function ($r) { return ['id' => (int) $r['id'], 'numero' => (int) $r['numero'], 'clienteNome' => $r['cliente_nome'], 'tipoServico' => $r['tipo_servico'],
+                'status' => $r['status'], 'abertoEm' => $r['aberto_em'], 'fechadoEm' => $r['fechado_em'], 'descricao' => $r['necessidade'], 'porMim' => (bool) $r['por_mim']]; },
+            linhas("SELECT ch.id, ch.numero, ch.tipo_servico, ch.status, ch.aberto_em, ch.fechado_em, ch.necessidade, cl.nome AS cliente_nome, (ch.criado_por = ?) AS por_mim
+                      FROM chamados ch JOIN clientes cl ON cl.tenant_id = ch.tenant_id AND cl.id = ch.cliente_id
+                     WHERE ch.tenant_id = ? AND ch.excluido_em IS NULL AND ch.cliente_id IN ($in) ORDER BY ch.numero DESC LIMIT 60", [(int) $u['id'], $tid]));
+        $os = function ($tipo) use ($tid, $in) {
+            return array_map(function ($r) { $m = json_decode((string) $r['checklist'], true) ?: [];
+                return ['id' => (int) $r['id'], 'numero' => $r['numero'], 'clienteNome' => $r['cliente_nome'], 'status' => $r['status'], 'tipoServico' => $m['tipoServico'] ?? null,
+                        'data' => $r['data_prev'], 'finalizadoEm' => $m['finalizadoEm'] ?? $r['fechada_em']]; },
+                linhas("SELECT o.id, o.numero, o.status, o.data_prev, o.fechada_em, o.checklist, cl.nome AS cliente_nome FROM ordens_servico o
+                          JOIN clientes cl ON cl.tenant_id = o.tenant_id AND cl.id = o.cliente_id
+                         WHERE o.tenant_id = ? AND o.excluido_em IS NULL AND o.cliente_id IN ($in) AND o.tipo " . ($tipo === 'visita' ? "= 'visita'" : "<> 'visita'") . "
+                           AND o.status <> 'Cancelada' ORDER BY COALESCE(o.data_prev, DATE(o.criado_em)) DESC, o.id DESC LIMIT 30", [$tid]));
+        };
+        return ['casas' => $casas, 'tipos' => array_values(array_map(function ($t) { return $t['nome']; }, ch_tipos($tid))),
+                'chamados' => $chamados, 'visitas' => $os('visita'), 'atendimentos' => $os('manutencao')];
+    },
+
+    /* a Casa de Oração pede manutenção: {clienteId, tipoServico, necessidade, comQuemFalar} → chamado "Falta orçamento" para a Coordenação */
+    'casa.abrir' => function ($d) {
+        $u = exigir_perfil('cliente');
+        $tid = tenant();
+        $uni = unidades_cliente($u) ?: [];
+        $cli = (int) ($d['clienteId'] ?? 0) ?: (count($uni) === 1 ? $uni[0] : 0);
+        if (!$cli || !in_array($cli, $uni, true)) erro('Escolha a Casa de Oração.');
+        $tipo = txt($d['tipoServico'] ?? '', 60);
+        $nomes = array_map(function ($t) { return $t['nome']; }, ch_tipos($tid));
+        if ($tipo === '' || !in_array($tipo, $nomes, true)) erro('Escolha o tipo de serviço.');
+        $nec = txt($d['necessidade'] ?? '', 5000);
+        if (mb_strlen($nec) < 5) erro('Descreva o que está acontecendo.');
+        db()->beginTransaction();
+        $numero = numero_livre('chamado', 'chamados', $tid);
+        q("INSERT INTO chamados (tenant_id, numero, cliente_id, com_quem_falar, status, tipo_servico, origem, necessidade, aberto_em, criado_por)
+           VALUES (?, ?, ?, ?, 'Falta orçamento', ?, 'Casa de Oração', ?, CURDATE(), ?)",
+          [$tid, $numero, $cli, txt_ou_null($d['comQuemFalar'] ?? '', 150) ?: $u['nome'], $tipo, $nec, (int) $u['id']]);
+        $id = (int) db()->lastInsertId();
+        db()->commit();
+        auditar('chamado_casa_abrir', 'chamados', $id, (string) $numero);
+        $casa = valor("SELECT nome FROM clientes WHERE id = ? AND tenant_id = ?", [$cli, $tid]);
+        $coord = array_column(linhas("SELECT DISTINCT u.id FROM usuarios u LEFT JOIN usuario_perfis p ON p.tenant_id = u.tenant_id AND p.usuario_id = u.id
+                                       WHERE u.tenant_id = ? AND u.excluido_em IS NULL AND u.status = 'ativo' AND (u.perfil IN ('admin','coord') OR p.perfil = 'coord')", [$tid]), 'id');
+        if (function_exists('notificar')) notificar($tid, $coord, 'Chamado ' . $numero . ' aberto pela casa', $casa . ' · ' . $tipo, 'chamado:' . $id, 'chamado', (int) $u['id']);
+        return ['id' => $id, 'numero' => $numero];
+    },
 
     /* listas para os filtros e formulários */
     'opcoes' => function ($d) {

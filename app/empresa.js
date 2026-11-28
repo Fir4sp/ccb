@@ -18,9 +18,10 @@
   /* telas dos módulos (crm.js, e depois os.js, pmoc.js…) se registram em K.modulos */
   function telas() { return Object.assign({}, TELAS_BASE, K.modulos || {}); }
   const GRUPOS = [
+    ["Casa de Oração", ["casa"], []],   /* CCB v2 — fase 3: área da casa */
     ["Manutenção",  ["chamados", "clientes", "catalogo"], []],   /* CCB v2 */
     ["Operacional", ["os", "tarefas"], []],
-    ["CNS Limpeza", ["limpeza"], []],   /* CCB v2 — fase 2 */
+    ["CNS Limpeza", ["limpeza", "visitas"], []],   /* CCB v2 — fases 2 e 3 */
   ];
 
   /* v1.19.0: tela de um módulo desligado para a empresa não aparece (Console › Módulos) */
@@ -36,7 +37,7 @@
   function telaDoEndereco(sessao) {
     const t = (location.hash || "").replace(/^#\/?/, "").split(/[/?]/)[0];   /* CCB v2: #/limpeza/pedidos/5 → tela "limpeza" (o módulo cuida do resto) */
     if (podeVer(t, sessao)) return t;
-    if (sessao.usuario.perfil === "cliente") return "limpeza";   // CCB v2: a Casa de Oração abre no pedido de limpeza
+    if (sessao.usuario.perfil === "cliente") return podeVer("casa", sessao) ? "casa" : "limpeza";   // CCB v2: a Casa de Oração abre na área dela
     if (K.temPerfil(sessao, "orientadora", "coord_cns", "compras") && !K.temPerfil(sessao, "admin", "coord", "tecnico") && podeVer("limpeza", sessao)) return "limpeza";
     if (sessao.usuario.perfil === "financeiro" && podeVer("financeiro", sessao)) return "financeiro";   // v1.22.0
     return K.soTecnico(sessao) && podeVer("os", sessao) ? "os" : "inicio";   // técnico abre direto nas OS dele
@@ -247,6 +248,10 @@
     if (podeVer("os")) bt("os", "os", "OS", tela === "os", () => ir("os"));
     else if (podeVer("chamados")) bt("ch", "crm", "Chamados", tela === "chamados", () => ir("chamados"));
     if (podeVer("tarefas")) bt("tf", "tarefas", "Tarefas", tela === "tarefas", () => ir("tarefas"));
+    /* CCB v2: Casa de Oração e CNS Limpeza */
+    if (podeVer("casa")) bt("casa", "empresas", "Minha casa", tela === "casa", () => ir("casa"));
+    if (podeVer("limpeza") && bts.length < 3) bt("lp", "limpeza", "Limpeza", tela === "limpeza", () => ir("limpeza"));
+    if (podeVer("visitas") && bts.length < 3) bt("vi", "os", "Visitas", tela === "visitas", () => ir("visitas"));
     bt("mais", "pontos", "Mais", false, aoMais);
     return h("nav", { className: "barra-baixo", "aria-label": "Atalhos" }, bts);
   }

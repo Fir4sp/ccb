@@ -37,7 +37,34 @@ function os_checklists($tid) {
     $l = $v ? json_decode((string) $v, true) : null;
     return is_array($l) && $l ? $l : OS_CHECKLISTS_PADRAO;
 }
-function os_eh_tecnico($u) { return so_tecnico($u); }   /* v1.22.0: técnico que também é coordenador opera como escritório */
+function os_eh_tecnico($u) { return so_tecnico($u); }
+
+/* ---------- CCB v2 fase 3: visita do CNS Limpeza = OS do tipo "visita" ----------
+   Orientadora: visitas das casas dos grupos dela. Coordenação CNS: todas as visitas. Não veem as OS da manutenção. */
+const OS_PERFIS_CAMPO = ['admin', 'coord', 'tecnico', 'orientadora', 'coord_cns'];
+const OS_CHECKLISTS_VISITA_PADRAO = [
+    ['nome' => 'Visita de limpeza', 'itens' => ['Salão de cultos: piso e bancos limpos', 'Púlpito e tribuna limpos', 'Banheiros limpos e abastecidos (papel, sabonete)',
+        'Cozinha / copa limpa', 'DML organizado', 'Produtos de limpeza guardados e identificados', 'Estoque do DML conferido', 'Área externa e entrada limpas', 'Lixo recolhido e separado']],
+];
+function os_eh_cns($u) { return tem_perfil($u, 'orientadora', 'coord_cns') && !tem_perfil($u, 'admin', 'coord', 'tecnico'); }
+/* casas que a pessoa pode visitar: null = todas (admin e Coordenação CNS) */
+function os_casas_visita($u) {
+    if (tem_perfil($u, 'admin', 'coord_cns')) return null;
+    $tid = (int) $u['tenant_id'];
+    return array_map('intval', array_column(linhas("SELECT c.id FROM clientes c JOIN usuario_grupos g ON g.tenant_id = c.tenant_id AND g.grupo_id = c.grupo_id
+        WHERE c.tenant_id = ? AND g.usuario_id = ? AND g.perfil = 'orientadora' AND c.excluido_em IS NULL", [$tid, (int) $u['id']]), 'id'));
+}
+function os_checklists_visita($tid) {
+    $v = valor("SELECT valor FROM config WHERE tenant_id = ? AND chave = 'checklists_visita'", [$tid]);
+    $l = $v ? json_decode((string) $v, true) : null;
+    return is_array($l) && $l ? $l : OS_CHECKLISTS_VISITA_PADRAO;
+}
+/* modo da tela: 'visita' (CNS) ou '' (OS da manutenção) */
+function os_filtro_modo($d, $u) {
+    if (os_eh_cns($u)) return '';   /* o filtro de perfil já limita às visitas */
+    return (($d['modo'] ?? '') === 'visita') ? " AND o.tipo = 'visita'" : " AND o.tipo <> 'visita'";
+}
+function os_so_tecnico_bloqueia($u) { if (so_tecnico($u)) erro('Você não tem permissão para esta ação.', 403, 'SEM_PERMISSAO'); }   /* v1.22.0: técnico que também é coordenador opera como escritório */
 
 /* técnico só vê OS em que está escalado ou é o responsável;
    v1.13.0: cliente (área do cliente) só vê as OS das próprias unidades, só leitura */
@@ -45,6 +72,12 @@ function os_filtro_tecnico($u) {
     if (($u['perfil'] ?? '') === 'cliente') {
         $uni = unidades_cliente($u) ?: [0];
         return [" AND o.cliente_id IN (" . implode(',', array_map('intval', $uni)) . ")", []];
+    }
+    if (os_eh_cns($u)) {
+        $w = " AND o.tipo = 'visita'";
+        $casas = os_casas_visita($u);
+        if ($casas !== null) $w .= " AND o.cliente_id IN (" . implode(',', $casas ?: [0]) . ")";
+        return [$w, []];
     }
     if (!os_eh_tecnico($u)) return ['', []];
     return [" AND (o.responsavel_id = ? OR EXISTS (SELECT 1 FROM os_visitas v JOIN os_visita_tecnicos vt ON vt.tenant_id = v.tenant_id AND vt.visita_id = v.id
@@ -285,8 +318,23 @@ function os_limpar_html($html) {
 return [
 
     'opcoes' => function ($d) {
-        exigir_perfil('admin', 'coord', 'tecnico');
+        $u = exigir_perfil(...OS_PERFIS_CAMPO);
         $tid = tenant();
+        if (os_eh_cns($u) || ($d['modo'] ?? '') === 'visita') {
+            $casas = os_casas_visita($u);
+            $wc = $casas === null ? '' : " AND c.id IN (" . implode(',', $casas ?: [0]) . ")";
+            return [
+                'status' => OS_STATUS, 'prioridades' => OS_PRIORIDADES, 'checklists' => os_checklists_visita($tid), 'visita' => true,
+                'podeChecklists' => tem_perfil($u, 'admin', 'coord_cns'),
+                'equipe' => array_map(function ($r) { return ['id' => (int) $r['id'], 'nome' => $r['nome'], 'perfil' => $r['perfil']]; },
+                    linhas("SELECT DISTINCT u.id, u.nome, u.perfil FROM usuarios u LEFT JOIN usuario_perfis p ON p.tenant_id = u.tenant_id AND p.usuario_id = u.id
+                             WHERE u.tenant_id = ? AND u.excluido_em IS NULL AND u.status = 'ativo'
+                               AND (u.perfil IN ('orientadora','coord_cns') OR p.perfil IN ('orientadora','coord_cns')) ORDER BY u.nome", [$tid])),
+                'casas' => array_map(function ($r) { return ['id' => (int) $r['id'], 'nome' => $r['nome'], 'codigo' => $r['codigo'], 'grupo' => $r['grupo']]; },
+                    linhas("SELECT c.id, c.nome, c.codigo, g.nome AS grupo FROM clientes c LEFT JOIN grupos g ON g.tenant_id = c.tenant_id AND g.id = c.grupo_id
+                             WHERE c.tenant_id = ? AND c.excluido_em IS NULL" . $wc . " ORDER BY c.nome", [$tid])),
+            ];
+        }
         return [
             'status' => OS_STATUS, 'prioridades' => OS_PRIORIDADES, 'checklists' => os_checklists($tid),
             'equipe' => array_map(function ($r) { return ['id' => (int) $r['id'], 'nome' => $r['nome'], 'perfil' => $r['perfil']]; },
@@ -297,9 +345,10 @@ return [
 
     /* números da visão geral + OS de hoje e atrasadas */
     'resumo' => function ($d) {
-        $u = exigir_perfil('admin', 'coord', 'tecnico');
+        $u = exigir_perfil(...OS_PERFIS_CAMPO);
         $tid = tenant();
         [$wt, $pt] = os_filtro_tecnico($u);
+        $wt .= os_filtro_modo($d, $u);
         $base = " FROM ordens_servico o WHERE o.tenant_id = ? AND o.excluido_em IS NULL" . $wt;
         $par = array_merge([$tid], $pt);
         $cont = function ($cond, $p = []) use ($base, $par) { return (int) valor("SELECT COUNT(*)" . $base . " AND " . $cond, array_merge($par, $p)); };
@@ -321,10 +370,10 @@ return [
 
     /* {busca?, status?, grupo?: agendadas|execucao|pendencia|faturar|concluidasMes|abertas, chamadoId?, pagina?} */
     'listar' => function ($d) {
-        $u = exigir_perfil('admin', 'coord', 'tecnico');
+        $u = exigir_perfil(...OS_PERFIS_CAMPO);
         $tid = tenant();
         [$wt, $pt] = os_filtro_tecnico($u);
-        $where = "o.tenant_id = ? AND o.excluido_em IS NULL" . $wt;
+        $where = "o.tenant_id = ? AND o.excluido_em IS NULL" . $wt . (empty($d['chamadoId']) ? os_filtro_modo($d, $u) : '');
         $par = array_merge([$tid], $pt);
         $st = (string) ($d['status'] ?? '');
         if ($st !== '' && in_array($st, OS_STATUS, true)) { $where .= " AND o.status = ?"; $par[] = $st; }
@@ -365,7 +414,7 @@ return [
     },
 
     'obter' => function ($d) {
-        $u = exigir_perfil('admin', 'coord', 'tecnico', 'cliente');   /* cliente: relatório das OS das unidades dele */
+        $u = exigir_perfil('admin', 'coord', 'tecnico', 'orientadora', 'coord_cns', 'cliente');   /* cliente: relatório das OS das unidades dele */
         return os_publica(os_da_empresa((int) ($d['id'] ?? 0), $u), (int) $u['tenant_id'], true);
     },
 
@@ -401,7 +450,7 @@ return [
 
     /* edita cabeçalho e técnicos (não mexe nas tarefas) */
     'salvar' => function ($d) {
-        $u = exigir_perfil('admin', 'coord');
+        $u = exigir_perfil(...OS_PERFIS_CAMPO); os_so_tecnico_bloqueia($u);
         $tid = tenant();
         $o = os_da_empresa((int) ($d['id'] ?? 0), $u);
         [$campos, $meta] = os_dados_cabecalho($d, $tid);
@@ -411,6 +460,8 @@ return [
         if ($novoCli && $novoCli !== (int) $o['cliente_id']) {
             $nc = linha("SELECT id, nome FROM clientes WHERE id = ? AND tenant_id = ? AND excluido_em IS NULL", [$novoCli, $tid]);
             if (!$nc) erro('Cliente não encontrado.');
+            $cv = $o['tipo'] === 'visita' ? os_casas_visita($u) : null;
+            if ($cv !== null && !in_array((int) $nc['id'], $cv, true)) erro('Esta Casa de Oração não é de um grupo seu.', 403, 'SEM_PERMISSAO');
             $campos['cliente_id'] = (int) $nc['id'];
             $trocaCli = 'Cliente da OS alterado: ' . $o['cliente_nome'] . ' → ' . $nc['nome'] . '.';
         }
@@ -438,7 +489,7 @@ return [
     },
 
     'mudar_status' => function ($d) {
-        $u = exigir_perfil('admin', 'coord', 'tecnico');
+        $u = exigir_perfil(...OS_PERFIS_CAMPO);
         $tid = tenant();
         $o = os_da_empresa((int) ($d['id'] ?? 0), $u);
         $st = (string) ($d['status'] ?? '');
@@ -474,7 +525,7 @@ return [
 
     /* substitui a lista de tarefas/etapas da OS: {id, etapas:[{id?, grupo, nome, status}]} */
     'tarefas.salvar' => function ($d) {
-        $u = exigir_perfil('admin', 'coord');
+        $u = exigir_perfil(...OS_PERFIS_CAMPO); os_so_tecnico_bloqueia($u);
         $tid = tenant();
         $o = os_da_empresa((int) ($d['id'] ?? 0), $u);
         db()->beginTransaction();
@@ -484,7 +535,7 @@ return [
     },
 
     'etapa.status' => function ($d) {
-        $u = exigir_perfil('admin', 'coord', 'tecnico');
+        $u = exigir_perfil(...OS_PERFIS_CAMPO);
         $tid = tenant();
         $o = os_da_empresa((int) ($d['osId'] ?? 0), $u);
         $st = (string) ($d['status'] ?? '');
@@ -500,7 +551,7 @@ return [
     },
 
     'evento.criar' => function ($d) {
-        $u = exigir_perfil('admin', 'coord', 'tecnico');
+        $u = exigir_perfil(...OS_PERFIS_CAMPO);
         $tid = tenant();
         $o = os_da_empresa((int) ($d['osId'] ?? 0), $u);
         $t = txt($d['texto'] ?? '', 5000);
@@ -510,7 +561,7 @@ return [
     },
 
     'pendencia.criar' => function ($d) {
-        $u = exigir_perfil('admin', 'coord', 'tecnico');
+        $u = exigir_perfil(...OS_PERFIS_CAMPO);
         $tid = tenant();
         $o = os_da_empresa((int) ($d['osId'] ?? 0), $u);
         $t = txt($d['descricao'] ?? '', 2000);
@@ -521,7 +572,7 @@ return [
     },
 
     'pendencia.resolver' => function ($d) {
-        $u = exigir_perfil('admin', 'coord', 'tecnico');
+        $u = exigir_perfil(...OS_PERFIS_CAMPO);
         $tid = tenant();
         $o = os_da_empresa((int) ($d['osId'] ?? 0), $u);
         $p = linha("SELECT * FROM os_pendencias WHERE id = ? AND tenant_id = ? AND os_id = ? AND excluido_em IS NULL", [(int) ($d['id'] ?? 0), $tid, $o['id']]);
@@ -533,7 +584,7 @@ return [
     },
 
     'material.criar' => function ($d) {
-        $u = exigir_perfil('admin', 'coord', 'tecnico');
+        $u = exigir_perfil(...OS_PERFIS_CAMPO);
         $tid = tenant();
         $o = os_da_empresa((int) ($d['osId'] ?? 0), $u);
         $nome = txt($d['material'] ?? '', 200);
@@ -545,7 +596,7 @@ return [
     },
 
     'material.excluir' => function ($d) {
-        $u = exigir_perfil('admin', 'coord', 'tecnico');
+        $u = exigir_perfil(...OS_PERFIS_CAMPO);
         $tid = tenant();
         $o = os_da_empresa((int) ($d['osId'] ?? 0), $u);
         q("UPDATE os_materiais SET excluido_em = NOW() WHERE id = ? AND tenant_id = ? AND os_id = ?", [(int) ($d['id'] ?? 0), $tid, $o['id']]);
@@ -553,7 +604,7 @@ return [
     },
     /* upload multipart: acao=os.foto.enviar, osId, etapaId?, legenda?, arquivo=<imagem> */
     'foto.enviar' => function ($d) {
-        $u = exigir_perfil('admin', 'coord', 'tecnico');
+        $u = exigir_perfil(...OS_PERFIS_CAMPO);
         $tid = tenant();
         $o = os_da_empresa((int) ($d['osId'] ?? 0), $u);
         $cat = 'foto';
@@ -566,7 +617,7 @@ return [
     },
 
     'foto.excluir' => function ($d) {
-        $u = exigir_perfil('admin', 'coord', 'tecnico');
+        $u = exigir_perfil(...OS_PERFIS_CAMPO);
         $tid = tenant();
         $o = os_da_empresa((int) ($d['osId'] ?? 0), $u);
         $a = linha("SELECT * FROM anexos WHERE id = ? AND tenant_id = ? AND dono_tipo = 'os' AND dono_id = ? AND excluido_em IS NULL", [(int) ($d['id'] ?? 0), $tid, $o['id']]);
@@ -578,7 +629,7 @@ return [
 
     /* upload multipart: acao=os.assinatura.enviar, osId, quem=tecnico|cliente, nome, cargo?, arquivo=<png> */
     'assinatura.enviar' => function ($d) {
-        $u = exigir_perfil('admin', 'coord', 'tecnico');
+        $u = exigir_perfil(...OS_PERFIS_CAMPO);
         $tid = tenant();
         $o = os_da_empresa((int) ($d['osId'] ?? 0), $u);
         $quem = ($d['quem'] ?? '') === 'cliente' ? 'cliente' : 'tecnico';
@@ -598,7 +649,7 @@ return [
     },
 
     'assinatura.limpar' => function ($d) {
-        $u = exigir_perfil('admin', 'coord', 'tecnico');
+        $u = exigir_perfil(...OS_PERFIS_CAMPO);
         $tid = tenant();
         $o = os_da_empresa((int) ($d['osId'] ?? 0), $u);
         $quem = ($d['quem'] ?? '') === 'cliente' ? 'cliente' : 'tecnico';
@@ -610,7 +661,7 @@ return [
 
     /* conferência final: grava a conclusão e passa para "Serviço finalizado" (o escritório fatura e conclui) */
     'finalizar' => function ($d) {
-        $u = exigir_perfil('admin', 'coord', 'tecnico');
+        $u = exigir_perfil(...OS_PERFIS_CAMPO);
         $tid = tenant();
         $o = os_da_empresa((int) ($d['osId'] ?? 0), $u);
         $conc = txt($d['conclusao'] ?? '', 5000);
@@ -622,16 +673,65 @@ return [
         $m['conclusao'] = $conc; $m['finalizadoEm'] = date('Y-m-d H:i:s');
         if (!empty($d['semCliente'])) $m['clienteAusente'] = true;
         db()->beginTransaction();
-        q("UPDATE ordens_servico SET checklist = ?, status = IF(status IN ('Concluída','Cancelada'), status, 'Serviço finalizado') WHERE id = ? AND tenant_id = ?",
-          [json_encode($m, JSON_UNESCAPED_UNICODE), $o['id'], $tid]);
+        $fimSt = $o['tipo'] === 'visita' ? 'Concluída' : 'Serviço finalizado';   /* CCB v2: visita não passa pelo escritório */
+        q("UPDATE ordens_servico SET checklist = ?, status = IF(status IN ('Concluída','Cancelada'), status, ?), fechada_em = IF(? = 'Concluída', COALESCE(fechada_em, NOW()), fechada_em) WHERE id = ? AND tenant_id = ?",
+          [json_encode($m, JSON_UNESCAPED_UNICODE), $fimSt, $fimSt, $o['id'], $tid]);
         q("UPDATE os_visitas SET inicio = COALESCE(inicio, NOW()), termino = NOW() WHERE tenant_id = ? AND os_id = ? AND numero = 1", [$tid, $o['id']]);
-        os_evento((int) $o['id'], 'status', $o['status'] . ' → Serviço finalizado (conferência final)', $tid, (int) $u['id']);
+        os_evento((int) $o['id'], 'status', $o['status'] . ' → ' . $fimSt . ($o['tipo'] === 'visita' ? ' (visita encerrada)' : ' (conferência final)'), $tid, (int) $u['id']);
         $out = os_publica(os_da_empresa((int) $o['id'], $u), $tid, true);   /* antes de sair da escala: o técnico deixa de ver a OS */
         os_liberar_tecnicos((int) $o['id'], $tid);   /* v1.28.0 */
         db()->commit();
         auditar('os_finalizar', 'ordens_servico', (int) $o['id'], $o['numero']);
         $out['executores'] = $out['tecnicos'];
         return $out;
+    },
+
+    /* CCB v2 fase 3 — nova visita do CNS: {clienteId, etapas:[{grupo,nome}], dataPrev?, horaPrev?, orientacoes?, tecnicos?, checklist?} */
+    'visita.criar' => function ($d) {
+        $u = exigir_perfil('admin', 'coord_cns', 'orientadora');
+        $tid = tenant();
+        $cli = (int) ($d['clienteId'] ?? 0);
+        $casa = $cli ? linha("SELECT id, nome, endereco FROM clientes WHERE id = ? AND tenant_id = ? AND excluido_em IS NULL", [$cli, $tid]) : null;
+        if (!$casa) erro('Escolha a Casa de Oração da visita.');
+        $cv = os_casas_visita($u);
+        if ($cv !== null && !in_array($cli, $cv, true)) erro('Esta Casa de Oração não é de um grupo seu.', 403, 'SEM_PERMISSAO');
+        $etapas = is_array($d['etapas'] ?? null) ? $d['etapas'] : [];
+        if (!array_filter($etapas, function ($e) { return is_array($e) && trim((string) ($e['nome'] ?? '')) !== ''; })) erro('O checklist da visita está vazio.');
+        $d['tipoServico'] = 'Visita CNS' . (trim((string) ($d['checklist'] ?? '')) !== '' ? ' — ' . txt($d['checklist'], 40) : '');
+        $d['responsavelId'] = (int) ($d['responsavelId'] ?? 0) ?: (int) $u['id'];
+        [$campos, $meta] = os_dados_cabecalho($d, $tid);
+        db()->beginTransaction();
+        do { $numero = 'V-' . proximo_numero('visita', $tid); } while (valor("SELECT 1 FROM ordens_servico WHERE tenant_id = ? AND numero = ?", [$tid, $numero]));
+        $campos += ['tenant_id' => $tid, 'numero' => $numero, 'tipo' => 'visita', 'chamado_id' => null, 'cliente_id' => $cli,
+                    'status' => !empty($campos['data_prev']) ? 'Agendada' : 'Aberta', 'criado_por' => (int) $u['id']];
+        $cols = implode(', ', array_keys($campos));
+        q("INSERT INTO ordens_servico ($cols) VALUES (" . implode(', ', array_fill(0, count($campos), '?')) . ")", array_values($campos));
+        $id = (int) db()->lastInsertId();
+        os_gravar_etapas($id, $etapas, $tid);
+        $tecs = is_array($d['tecnicos'] ?? null) && $d['tecnicos'] ? $d['tecnicos'] : [(int) $u['id']];
+        os_gravar_tecnicos($id, $tecs, $campos['data_prev'], $campos['hora_prev'], $tid);
+        os_evento($id, 'historico', 'Visita ' . $numero . ' criada para ' . $casa['nome'] . '.', $tid, (int) $u['id']);
+        db()->commit();
+        auditar('os_visita_criar', 'ordens_servico', $id, $numero);
+        return os_publica(os_da_empresa($id, $u), $tid, true);
+    },
+
+    /* checklists das visitas (Coordenação CNS): {checklists:[{nome, itens:[...]}]} */
+    'visita.checklists.salvar' => function ($d) {
+        exigir_perfil('admin', 'coord_cns');
+        $tid = tenant();
+        $out = [];
+        foreach (array_slice(is_array($d['checklists'] ?? null) ? $d['checklists'] : [], 0, 40) as $m) {
+            if (!is_array($m)) continue;
+            $nome = txt($m['nome'] ?? '', 60);
+            if ($nome === '') continue;
+            $itens = array_values(array_filter(array_map(function ($x) { return txt($x, 200); }, array_slice(is_array($m['itens'] ?? null) ? $m['itens'] : [], 0, 200)), 'strlen'));
+            $out[] = ['nome' => $nome, 'itens' => $itens];
+        }
+        if (!$out) erro('Deixe ao menos um checklist.');
+        q("INSERT INTO config (tenant_id, chave, valor) VALUES (?, 'checklists_visita', ?) ON DUPLICATE KEY UPDATE valor = VALUES(valor)", [$tid, json_encode($out, JSON_UNESCAPED_UNICODE)]);
+        auditar('os_visita_checklists', 'config', 0, count($out) . ' checklist(s)');
+        return ['checklists' => $out];
     },
 
     /* v1.19.0 — {id, html} → link público do relatório para mandar ao cliente (WhatsApp).
