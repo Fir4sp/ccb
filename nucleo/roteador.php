@@ -62,7 +62,7 @@ function rotear(array $modulos) {
     } catch (ErroApi $e) {
         rotear_desfazer();
         http_response_code($e->http);
-        echo json_encode(['ok' => false, 'erro' => $e->getMessage(), 'codigo' => $e->codigo], JSON_UNESCAPED_UNICODE);
+        echo json_encode(['ok' => false, 'erro' => $e->getMessage(), 'codigo' => $e->codigo] + ($e->campos ? ['campos' => $e->campos] : []), JSON_UNESCAPED_UNICODE);
     } catch (Throwable $e) {
         rotear_desfazer();
         http_response_code(500);

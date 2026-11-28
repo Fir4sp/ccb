@@ -13,6 +13,9 @@ define('DB_NOME',    'nome_do_banco');
 define('DB_USUARIO', 'usuario_do_banco');
 define('DB_SENHA',   'senha_do_banco');
 
+/* ---------- pasta das fotos e documentos (fora do GitHub; ideal fora do public_html) ---------- */
+define('ARQUIVOS_DIR', dirname(__DIR__) . '/arquivos');
+
 /* ---------- endereço ---------- */
 define('BASE_PATH', '/');                 // '/' em sgclim.xclim.com.br
 

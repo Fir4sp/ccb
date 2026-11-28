@@ -24,7 +24,7 @@
   ];
 
   /* v1.19.0: tela de um módulo desligado para a empresa não aparece (Console › Módulos) */
-  const MODULO_DA_TELA = { contratos: "contratos", os: "os", tarefas: "tarefas", pmoc: "pmoc", portal: "pmoc", visaoCliente: "pmoc", financeiro: "erp" };
+  const MODULO_DA_TELA = { contratos: "contratos", os: "os", tarefas: "tarefas", pmoc: "pmoc", portal: "pmoc", visaoCliente: "pmoc", financeiro: "erp" };   /* limpeza: sempre liberado */
   function podeVer(tela, sessao) {
     const t = telas()[tela];
     if (!t) return false;
@@ -34,9 +34,10 @@
   }
 
   function telaDoEndereco(sessao) {
-    const t = (location.hash || "").replace(/^#\/?/, "");
+    const t = (location.hash || "").replace(/^#\/?/, "").split(/[/?]/)[0];   /* CCB v2: #/limpeza/pedidos/5 → tela "limpeza" (o módulo cuida do resto) */
     if (podeVer(t, sessao)) return t;
-    if (sessao.usuario.perfil === "cliente") return "portal";   // v1.13.0: cliente abre na área dele
+    if (sessao.usuario.perfil === "cliente") return "limpeza";   // CCB v2: a Casa de Oração abre no pedido de limpeza
+    if (K.temPerfil(sessao, "orientadora", "coord_cns", "compras") && !K.temPerfil(sessao, "admin", "coord", "tecnico") && podeVer("limpeza", sessao)) return "limpeza";
     if (sessao.usuario.perfil === "financeiro" && podeVer("financeiro", sessao)) return "financeiro";   // v1.22.0
     return K.soTecnico(sessao) && podeVer("os", sessao) ? "os" : "inicio";   // técnico abre direto nas OS dele
   }
@@ -494,8 +495,8 @@
   /* ---------------- usuários ---------------- */
 
   /* CCB v2: perfis do Sistema CCB (Financeiro e Comercial do SGClim não são usados) */
-  const PERFIS_EDITAVEIS = ["admin", "coord", "gestao", "procurador", "seguranca", "tecnico", "cliente"];
-  const PERFIS_EXTRAS = ["admin", "coord", "gestao", "procurador", "seguranca", "tecnico"];
+  const PERFIS_EDITAVEIS = ["admin", "coord", "gestao", "procurador", "seguranca", "tecnico", "orientadora", "coord_cns", "compras", "cliente"];
+  const PERFIS_EXTRAS = ["admin", "coord", "gestao", "procurador", "seguranca", "tecnico", "orientadora", "coord_cns", "compras"];
   const DESCR_PERFIL = {
     admin: "Acesso total, inclusive valores, usuários e configurações.",
     financeiro: "Financeiro completo (contas, pagar e receber, fluxo, DRE, conciliação, notas). Consulta o CRM com valores, sem alterar.",
@@ -505,7 +506,10 @@
     procurador: "Aprova os chamados acima da alçada da Gestão.",
     seguranca: "Segurança do Trabalho: dá o parecer nos tipos de serviço marcados (elétrica, telhado, incêndio…).",
     tecnico: "Vê só as próprias OS e tarefas, pelo celular.",
-    cliente: "Casa de Oração: acompanha os chamados e os serviços da própria casa.",
+    orientadora: "Orientadora CNS: faz o pedido de limpeza, a 1ª análise e a contagem do DML das casas dos grupos dela.",
+    coord_cns: "Coordenação CNS: abre os pedidos de limpeza, faz a análise final, consolida, libera a compra e entrega.",
+    compras: "Compras: recebe a lista de compra do CNS Limpeza e registra a compra.",
+    cliente: "Casa de Oração: faz o pedido de limpeza e acompanha os chamados e os serviços da própria casa.",
   };
 
   /* CCB v2: tipos de serviço do chamado (com parecer da Segurança do Trabalho) e alçadas de aprovação */
@@ -615,6 +619,10 @@
     /* v1.22.0: perfis extras — {perfil: "AAAA-MM-DD" | ""} (vencidos não voltam marcados) */
     const [extras, setExtras] = useState(() => { const o = {}; (usuario.extras || []).forEach(x => { if (!x.vencido) o[x.perfil] = x.validoAte || ""; }); return o; });
     const [addUni, setAddUni] = useState(false);
+    const [gruposOri, setGruposOri] = useState(usuario.gruposOrientadora || []);   /* CCB v2 */
+    const [listaGrupos, setListaGrupos] = useState([]);
+    useEffect(() => { api("clientes.grupos").then(setListaGrupos, () => {}); }, []);
+    const ehOrientadora = f.perfil === "orientadora" || Object.prototype.hasOwnProperty.call(extras, "orientadora");
     const [erro, setErro] = useState("");
     const [enviando, setEnviando] = useState(false);
     const mudar = k => v => setF(Object.assign({}, f, { [k]: v }));
@@ -650,11 +658,12 @@
       if (!f.nome.trim()) return setErro("Informe o nome.");
       if (!/^\S+@\S+\.\S+$/.test(f.email.trim())) return setErro("Informe um e-mail válido. Ele é o login da pessoa.");
       if (novo && !K.senhaBoa(f.senha)) return setErro("A senha inicial precisa ter pelo menos 8 caracteres, com letras e números.");
-      if (f.perfil === "cliente" && !f.clienteId) return setErro("Escolha a unidade (cliente) principal deste usuário.");
+      if (f.perfil === "cliente" && !f.clienteId) return setErro("Escolha a Casa de Oração deste usuário.");
+      if (ehOrientadora && !gruposOri.length) return setErro("Marque o grupo em que a pessoa é Orientadora CNS.");
       setEnviando(true);
       const ext = f.perfil === "cliente" ? [] : Object.keys(extras).filter(p => p !== f.perfil).map(p => ({ perfil: p, validoAte: extras[p] || "" }));
       try {
-        const r = await api("usuarios.salvar", Object.assign({}, f, { unidades: (f.unidades || []).map(x => x.id), extras: ext }));
+        const r = await api("usuarios.salvar", Object.assign({}, f, { unidades: (f.unidades || []).map(x => x.id), extras: ext, gruposOrientadora: ehOrientadora ? gruposOri : [] }));
         if (novo && fotoNova && r && r.id) {
           try { await K.enviarArquivo("usuarios.foto", fotoNova.arquivo, { usuarioId: r.id }); }
           catch (x) { K.avisar("Usuário criado, mas a foto não subiu: " + x.message, true); }
@@ -700,6 +709,12 @@
             on ? h("label", { className: "us-ate" }, "válido até", h("input", { type: "date", className: "entrada-texto", value: extras[p] || "", min: new Date().toISOString().slice(0, 10),
               onChange: e => setExtras(x => Object.assign({}, x, { [p]: e.target.value })) })) : null);
         }))) : null,
+      ehOrientadora ? h("div", { className: "campo" },   /* CCB v2 */
+        h("span", null, "Grupos em que é Orientadora CNS"),
+        h("small", null, "Ela vê e analisa os pedidos de limpeza das casas destes grupos."),
+        listaGrupos.length ? h("div", { className: "us-extras" }, listaGrupos.filter(g => g.ativo || gruposOri.indexOf(g.id) >= 0).map(g => h("label", { key: g.id, className: "check" },
+          h("input", { type: "checkbox", checked: gruposOri.indexOf(g.id) >= 0, onChange: e => setGruposOri(l => e.target.checked ? l.concat([g.id]) : l.filter(x => x !== g.id)) }), g.nome)))
+          : h("small", { className: "cel-sub" }, "Cadastre os grupos em Casas de Oração › Grupos.")) : null,
       !novo ? h(Campo, { rotulo: "Situação" },
         h("select", { value: f.status, onChange: e => mudar("status")(e.target.value), disabled: euMesmo },
           h("option", { value: "ativo" }, "Ativo — pode entrar"), h("option", { value: "inativo" }, "Inativo — acesso bloqueado"))) : null,

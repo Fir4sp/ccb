@@ -1,7 +1,14 @@
 # Testes do CCB v2 (navegador real, Playwright)
-1. MariaDB local: importar `banco/estrutura.sql` e `banco/ccb/*.sql` num banco `ccb2_test`; `nucleo/config.php` de teste apontando para ele.
-2. Usuários de teste (senha `Senha1234`, trocar_senha = 0): admin@t.test (admin), cora@t.test (coord), gil@t.test (gestao),
-   paulo@t.test (procurador), sara@t.test (seguranca), teo@t.test (tecnico).
-3. `php -S 127.0.0.1:8300 -t .` na raiz do projeto.
-4. `node testes/fluxo_fase1.js <pasta das imagens>` — casas, grupos, chamados e aprovação (27 verificações).
-   `node testes/telas.js <pasta> http://127.0.0.1:8300 <email>` — abre todas as telas do menu e lista erros.
+
+**Jeito rápido:** `bash testes/rodar_tudo.sh [pasta das imagens]` — recria o banco de teste `ccb2_test`, cria os usuários de teste,
+sobe o PHP embutido e roda as duas baterias (fase 1: 27 verificações; fase 2 CNS Limpeza: 26 verificações + PDF da separação).
+Precisa de MariaDB local com usuário `ccb`/`ccb` e `nucleo/config.php` de teste apontando para `ccb2_test` (esse arquivo nunca vai ao GitHub).
+
+Usuários de teste (senha fictícia `Senha1234`, só no banco local): admin@t.test (admin), cora@t.test (coord), gil@t.test (gestao),
+paulo@t.test (procurador), sara@t.test (seguranca), teo@t.test (tecnico); CNS: cida@t.test (coord_cns), olga@t.test (orientadora do Grupo 8.1),
+rita@t.test e lucia@t.test (casas), celio@t.test (compras).
+
+Outros: `node testes/telas.js <pasta> http://127.0.0.1:8300 <email>` — abre todas as telas do menu e lista erros.
+
+O CNS Limpeza vem da v1 sem mudança de regra: as telas ficam em `fontes/cns/` (TypeScript) e são montadas com
+`bash fontes/cns/montar.sh` (gera `app/limpeza.js` e `app/limpeza.css`); as regras do servidor ficam em `nucleo/ccb1/`.

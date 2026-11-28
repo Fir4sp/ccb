@@ -13,7 +13,7 @@ require __DIR__ . '/config.php';
 /* ---------- resposta ---------- */
 
 class ErroApi extends Exception {
-    public $http; public $codigo;
+    public $http; public $codigo; public $campos = [];   /* CCB v2: erros por campo (CNS Limpeza) */
     public function __construct($msg, $http = 400, $codigo = 'ERRO') {
         parent::__construct($msg); $this->http = $http; $this->codigo = $codigo;
     }
@@ -164,8 +164,8 @@ function tenant() { return (int) eu()['tenant_id']; }
    extras (usuario_perfis), com validade opcional. O acesso é a SOMA dos perfis.
    Perfis: admin · financeiro · comercial · coord · tecnico · cliente (cliente nunca acumula com os internos). */
 /* CCB v2: + gestao (Gestão de Manutenção), procurador e seguranca (Segurança do Trabalho) — aprovam/dão parecer nos chamados */
-const PERFIS_TODOS = ['admin', 'financeiro', 'comercial', 'coord', 'gestao', 'procurador', 'seguranca', 'tecnico', 'cliente'];
-const PERFIS_INTERNOS = ['admin', 'financeiro', 'comercial', 'coord', 'gestao', 'procurador', 'seguranca', 'tecnico'];
+const PERFIS_TODOS = ['admin', 'financeiro', 'comercial', 'coord', 'gestao', 'procurador', 'seguranca', 'tecnico', 'orientadora', 'coord_cns', 'compras', 'cliente'];
+const PERFIS_INTERNOS = ['admin', 'financeiro', 'comercial', 'coord', 'gestao', 'procurador', 'seguranca', 'tecnico', 'orientadora', 'coord_cns', 'compras'];   /* CCB v2: + CNS Limpeza */
 const PERFIS_APROVACAO = ['gestao', 'procurador', 'seguranca'];
 
 function perfis_carregar($u) {

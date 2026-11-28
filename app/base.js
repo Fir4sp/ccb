@@ -129,7 +129,7 @@
     }
     if (!j.ok) {
       if (j.codigo === "SEM_SESSAO" && K.aoPerderSessao) K.aoPerderSessao();
-      throw new ErroServidor(j.erro || "Não foi possível concluir.", j.codigo, r.status);
+      { const e = new ErroServidor(j.erro || "Não foi possível concluir.", j.codigo, r.status); if (j.campos) e.campos = j.campos; throw e; }   /* CCB v2: campos */
     }
     return j.dados;
   }
@@ -426,7 +426,7 @@
 
   /* ---------------- formatos ---------------- */
 
-  const PERFIS = { admin: "Administrador", financeiro: "Financeiro", comercial: "Comercial", coord: "Coordenação", gestao: "Gestão", procurador: "Procurador", seguranca: "Segurança do Trabalho", tecnico: "Técnico", cliente: "Casa de Oração" };   /* CCB v2 */
+  const PERFIS = { admin: "Administrador", financeiro: "Financeiro", comercial: "Comercial", coord: "Coordenação", gestao: "Gestão", procurador: "Procurador", seguranca: "Segurança do Trabalho", tecnico: "Técnico", orientadora: "Orientadora CNS", coord_cns: "Coordenação CNS", compras: "Compras", cliente: "Casa de Oração" };   /* CCB v2 */
   /* v1.22.0: perfis acumulados — o acesso é a soma do perfil principal com os extras em vigor */
   const perfisDe = s => { const u = (s && s.usuario) || {}; return Array.isArray(u.perfis) && u.perfis.length ? u.perfis : [u.perfil]; };
   const temPerfil = (s, ...p) => perfisDe(s).some(x => p.indexOf(x) >= 0);
@@ -454,6 +454,7 @@
     config:  "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 8.96 4.6 1.7 1.7 0 0 0 10 3.04V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z",
     empresas:"M3 21h18M5 21V7l7-4 7 4v14M9 21v-4h6v4M9 10h.01M15 10h.01M9 14h.01M15 14h.01",
     crm:     "M4 5h16v11H8l-4 4zM8 9h8M8 12h5",
+    limpeza: "M4 8h16l-1.6 12.2A2 2 0 0 1 16.4 22H7.6a2 2 0 0 1-2-1.8zM8 8a4 4 0 0 1 8 0M9 13h6",   /* CCB v2: CNS Limpeza (balde) */
     os:      "M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z",
     pmoc:    "M12 2v20M4.9 4.9l14.2 14.2M2 12h20M4.9 19.1 19.1 4.9",
     tarefas: "M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9",

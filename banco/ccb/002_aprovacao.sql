@@ -1,3 +1,4 @@
+SET NAMES utf8mb4;
 -- CCB v2 — 002: aprovação do chamado por alçada (Coordenação → Gestão → Procurador)
 -- e parecer da Segurança do Trabalho nos tipos de serviço marcados. Rodar UMA vez.
 ALTER TABLE `chamados`

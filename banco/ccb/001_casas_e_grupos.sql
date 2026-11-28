@@ -1,3 +1,4 @@
+SET NAMES utf8mb4;
 -- CCB v2 — 001: Casas de Oração (a tabela "clientes" do SGClim) ganham código e grupo/setor.
 -- Rodar UMA vez no phpMyAdmin, depois de banco/estrutura.sql.
 CREATE TABLE `grupos` (

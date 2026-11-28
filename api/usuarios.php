@@ -44,8 +44,11 @@ return [
                          WHERE u.tenant_id = ? AND u.excluido_em IS NULL ORDER BY u.nome", [$tid]);
         $uni = usuarios_unidades($tid);
         $ext = usuarios_extras($tid);
-        return array_map(function ($r) use ($uni, $ext) {
-            return array_merge(usuario_publico($r), ['clienteNome' => $r['cliente_nome'], 'unidades' => $uni[(int) $r['id']] ?? [], 'extras' => $ext[(int) $r['id']] ?? []]);
+        $grp = [];   /* CCB v2: grupos em que a pessoa é Orientadora CNS */
+        try { foreach (linhas("SELECT usuario_id, grupo_id FROM usuario_grupos WHERE tenant_id = ? AND perfil = 'orientadora'", [$tid]) as $g) $grp[(int) $g['usuario_id']][] = (int) $g['grupo_id']; } catch (Throwable $e) {}
+        return array_map(function ($r) use ($uni, $ext, $grp) {
+            return array_merge(usuario_publico($r), ['clienteNome' => $r['cliente_nome'], 'unidades' => $uni[(int) $r['id']] ?? [], 'extras' => $ext[(int) $r['id']] ?? [],
+                                                     'gruposOrientadora' => $grp[(int) $r['id']] ?? []]);
         }, $rows);
     },
 
@@ -146,8 +149,19 @@ return [
                 if ($ext) erro('Para dar mais de um perfil ao usuário, rode antes o SQL 16 da versão 1.22.0.');
             }
         }
+        /* CCB v2: Orientadora CNS — grupos (as casas destes grupos são as dela) */
+        if (array_key_exists('gruposOrientadora', $d)) {
+            $temOri = $perfil === 'orientadora' || (bool) valor("SELECT 1 FROM usuario_perfis WHERE tenant_id = ? AND usuario_id = ? AND perfil = 'orientadora'", [$tid, $id]);
+            $gs = [];
+            if ($temOri) foreach (array_unique(array_map('intval', (array) $d['gruposOrientadora'])) as $g)
+                if ($g && valor("SELECT id FROM grupos WHERE id = ? AND tenant_id = ?", [$g, $tid])) $gs[] = $g;
+            if ($temOri && !$gs) erro('Marque o grupo (ou os grupos) em que a pessoa é Orientadora CNS.');
+            q("DELETE FROM usuario_grupos WHERE tenant_id = ? AND usuario_id = ? AND perfil = 'orientadora'", [$tid, $id]);
+            foreach ($gs as $g) q("INSERT INTO usuario_grupos (tenant_id, usuario_id, perfil, grupo_id) VALUES (?, ?, 'orientadora', ?)", [$tid, $id, $g]);
+        }
         $r = usuario_publico(linha("SELECT * FROM usuarios WHERE id = ? AND tenant_id = ?", [$id, $tid]));
         $r['extras'] = usuarios_extras($tid)[$id] ?? [];
+        $r['gruposOrientadora'] = array_map('intval', array_column(linhas("SELECT grupo_id FROM usuario_grupos WHERE tenant_id = ? AND usuario_id = ? AND perfil = 'orientadora'", [$tid, $id]), 'grupo_id'));
         return $r;
     },
 
