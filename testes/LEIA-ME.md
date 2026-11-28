@@ -1,7 +1,7 @@
 # Testes do CCB v2 (navegador real, Playwright)
 
 **Jeito rápido:** `bash testes/rodar_tudo.sh [pasta das imagens]` — recria o banco de teste `ccb2_test`, cria os usuários de teste,
-sobe o PHP embutido e roda as duas baterias (fase 1: 27 verificações; fase 2 CNS Limpeza: 26 verificações + PDF da separação).
+sobe o PHP embutido e roda as três baterias (fase 1: 27 verificações; fase 2 CNS Limpeza: 26 + PDF da separação; fase 3 visitas e Área da Casa: 44 + PDF da visita).
 Precisa de MariaDB local com usuário `ccb`/`ccb` e `nucleo/config.php` de teste apontando para `ccb2_test` (esse arquivo nunca vai ao GitHub).
 
 Usuários de teste (senha fictícia `Senha1234`, só no banco local): admin@t.test (admin), cora@t.test (coord), gil@t.test (gestao),
