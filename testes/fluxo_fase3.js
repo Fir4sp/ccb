@@ -1,7 +1,7 @@
 /* CCB v2 fase 3 — visitas do CNS como OS + Área da Casa de Oração (roda depois das fases 1 e 2; ver rodar_tudo.sh) */
 const { chromium } = require('playwright');
 const S = process.argv[2]; const base = 'http://127.0.0.1:8300';
-let falhas = 0, total = 0; const ok = (n, c, info) => { total++; if (c) console.log('  ✔ ' + n); else { falhas++; console.log('  ✘ ' + n + '  → ' + JSON.stringify(info).slice(0, 400)); } };
+let falhas = 0, total = 0; const ok = (n, c, info) => { total++; if (c) console.log('  ✔ ' + n); else { falhas++; console.log('  ✘ ' + n + '  → ' + String(JSON.stringify(info)).slice(0, 400)); } };
 (async () => {
   const b = await chromium.launch(); const erros = [];
   async function entrar(email) {

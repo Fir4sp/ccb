@@ -171,7 +171,7 @@ const CH_SELECT = "SELECT ch.*, cl.nome AS cliente_nome, cl.numero AS cliente_nu
                      LEFT JOIN usuarios u ON u.tenant_id = ch.tenant_id AND u.id = ch.responsavel_id";
 
 function chamado_da_empresa($id, $tid) {
-    $c = linha(CH_SELECT . " WHERE ch.id = ? AND ch.tenant_id = ? AND ch.excluido_em IS NULL", [$id, $tid]);
+    $c = linha(CH_SELECT . " WHERE ch.id = ? AND ch.tenant_id = ? AND ch.excluido_em IS NULL" . (($GLOBALS['K_ACAO'][1] ?? '') === 'casa.abrir' ? '' : sql_escopo('ch.cliente_id')), [$id, $tid]);
     if (!$c) erro('Chamado não encontrado.', 404, 'NAO_ENCONTRADO');
     return $c;
 }
@@ -441,7 +441,7 @@ return [
     'listar' => function ($d) {
         $u = exigir_perfil('admin', 'coord');
         $tid = tenant();
-        $where = "ch.tenant_id = ? AND ch.excluido_em IS NULL";
+        $where = "ch.tenant_id = ? AND ch.excluido_em IS NULL" . sql_escopo('ch.cliente_id', $u);   /* CCB v2: coordenação no próprio grupo */
         $par = [$tid];
 
         $status = (string) ($d['status'] ?? '');
@@ -485,7 +485,7 @@ return [
         $rows = linhas(CH_SELECT . " WHERE $where ORDER BY $ordem LIMIT " . CH_POR_PAGINA . " OFFSET " . (int) (($pagina - 1) * CH_POR_PAGINA), $par);
 
         /* contagem por status (respeita busca/tipo/cliente, ignora o filtro de status) */
-        $wCont = "ch.tenant_id = ? AND ch.excluido_em IS NULL"; $pCont = [$tid];
+        $wCont = "ch.tenant_id = ? AND ch.excluido_em IS NULL" . sql_escopo('ch.cliente_id', $u); $pCont = [$tid];
         if ($tipo !== '') { $wCont .= " AND ch.tipo_servico = ?"; $pCont[] = $tipo; }
         if ($cli) { $wCont .= " AND ch.cliente_id = ?"; $pCont[] = $cli; }
         if ($busca !== '') {
@@ -496,11 +496,11 @@ return [
         foreach (linhas("SELECT ch.status, COUNT(*) n $from WHERE $wCont GROUP BY ch.status", $pCont) as $r) $porStatus[$r['status']] = (int) $r['n'];
 
         $propostas = ['vencendo' => 0, 'vencidas' => 0, 'retorno' => 0];
-        foreach (linhas("SELECT $sqlVence AS r FROM chamados ch WHERE ch.tenant_id = ? AND ch.excluido_em IS NULL AND ch.status = ?", [$tid, CH_AGUARDANDO]) as $x) {
+        foreach (linhas("SELECT $sqlVence AS r FROM chamados ch WHERE ch.tenant_id = ? AND ch.excluido_em IS NULL" . sql_escopo('ch.cliente_id', $u) . " AND ch.status = ?", [$tid, CH_AGUARDANDO]) as $x) {
             if ($x['r'] === null) continue;
             if ((int) $x['r'] < 0) $propostas['vencidas']++; elseif ((int) $x['r'] <= CH_VENCENDO_DIAS) $propostas['vencendo']++;
         }
-        try { $propostas['retorno'] = (int) valor("SELECT COUNT(*) FROM chamados WHERE tenant_id = ? AND excluido_em IS NULL AND proximo_retorno IS NOT NULL AND proximo_retorno <= CURDATE() AND status NOT IN ('Concluído','Não Aprovado')", [$tid]); }
+        try { $propostas['retorno'] = (int) valor("SELECT COUNT(*) FROM chamados WHERE tenant_id = ? AND excluido_em IS NULL" . sql_escopo('cliente_id', $u) . " AND proximo_retorno IS NOT NULL AND proximo_retorno <= CURDATE() AND status NOT IN ('Concluído','Não Aprovado')", [$tid]); }
         catch (Throwable $e) { /* SQL 09 ainda não rodado */ }
         return ['itens' => array_map(function ($r) use ($u) { return chamado_publico($r, $u); }, $rows),
                 'total' => $total, 'pagina' => $pagina, 'porPagina' => CH_POR_PAGINA, 'porStatus' => $porStatus, 'propostas' => $propostas];
@@ -533,7 +533,7 @@ return [
         $novos = $ganhos = $perdidos = ['n' => 0, 'valor' => 0.0];
         $aReceber = $recebido = $imposto = $rt = 0.0; $ciclo = []; $abertoAgora = 0; $abertoValor = 0.0;
         $cols = "status, valor, recebido, imposto, rt, aberto_em, fechado_em" . ($temG ? ", ganho_em" : "");
-        foreach (linhas("SELECT $cols FROM chamados WHERE tenant_id = ? AND excluido_em IS NULL", [$tid]) as $r) {
+        foreach (linhas("SELECT $cols FROM chamados WHERE tenant_id = ? AND excluido_em IS NULL" . sql_escopo('cliente_id', $u), [$tid]) as $r) {
             $cat = CH_STATUS[$r['status']] ?? 'aberto';
             $v = (float) $r['valor'];
             if ($cat === 'aberto') { $abertoAgora++; $abertoValor += $v; }
@@ -579,6 +579,7 @@ return [
         $cliId = (int) ($d['clienteId'] ?? 0);
         $cli = $cliId ? linha("SELECT id, origem FROM clientes WHERE id = ? AND tenant_id = ? AND excluido_em IS NULL", [$cliId, $tid]) : null;
         if (!$cli) erro('Escolha a Casa de Oração do chamado.');
+        exigir_casa_no_escopo($cliId, $u);   /* CCB v2 */
 
         $status = (string) ($d['status'] ?? 'Falta orçamento');
         if (!isset(CH_STATUS[$status])) erro('Status inválido.');

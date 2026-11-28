@@ -70,7 +70,7 @@ function cliente_da_empresa($id, $tid) {
                        (SELECT COUNT(*) FROM chamados ch
                          WHERE ch.tenant_id = c.tenant_id AND ch.cliente_id = c.id AND ch.excluido_em IS NULL) AS n_chamados
                   FROM clientes c LEFT JOIN grupos g ON g.id = c.grupo_id AND g.tenant_id = c.tenant_id
-                 WHERE c.id = ? AND c.tenant_id = ? AND c.excluido_em IS NULL", [$id, $tid]);
+                 WHERE c.id = ? AND c.tenant_id = ? AND c.excluido_em IS NULL" . sql_escopo('c.id'), [$id, $tid]);
     if (!$c) erro('Casa de Oração não encontrada.', 404, 'NAO_ENCONTRADO');
     return $c;
 }
@@ -81,7 +81,7 @@ return [
     'listar' => function ($d) {
         exigir_perfil('admin', 'coord');
         $tid = tenant();
-        $where = "c.tenant_id = ? AND c.excluido_em IS NULL";
+        $where = "c.tenant_id = ? AND c.excluido_em IS NULL" . sql_escopo('c.id');   /* CCB v2: coordenação no próprio grupo */
         $par = [$tid];
 
         $busca = txt($d['busca'] ?? '', 100);
@@ -135,6 +135,8 @@ return [
         /* CCB v2: casa não tem "origem" comercial; grupo/setor e código da casa */
         $grupoId = (int) ($d['grupoId'] ?? 0);
         if ($grupoId && !valor("SELECT id FROM grupos WHERE id = ? AND tenant_id = ?", [$grupoId, $tid])) erro('Grupo inválido.');
+        $gEsc = grupos_do_escopo();   /* CCB v2: coordenação só cadastra casas nos próprios grupos */
+        if ($gEsc !== null && !in_array($grupoId, $gEsc, true)) erro('Escolha um dos seus grupos para esta Casa de Oração.', 403, 'SEM_PERMISSAO');
         $codigo = txt_ou_null($d['codigo'] ?? '', 20);
         if ($codigo && valor("SELECT id FROM clientes WHERE tenant_id = ? AND codigo = ? AND excluido_em IS NULL AND id <> ?", [$tid, $codigo, $id]))
             erro('Já existe uma Casa de Oração com o código ' . $codigo . '.', 409, 'DUPLICADO');
@@ -279,7 +281,7 @@ return [
         exigir_perfil('admin', 'coord', 'tecnico');
         return array_map(function ($g) { return ['id' => (int) $g['id'], 'nome' => $g['nome'], 'ativo' => (bool) $g['ativo'], 'casas' => (int) $g['casas']]; },
             linhas("SELECT g.*, (SELECT COUNT(*) FROM clientes c WHERE c.tenant_id = g.tenant_id AND c.grupo_id = g.id AND c.excluido_em IS NULL) casas
-                      FROM grupos g WHERE g.tenant_id = ? ORDER BY g.nome", [tenant()]));
+                      FROM grupos g WHERE g.tenant_id = ?" . (($gE = grupos_do_escopo()) === null ? '' : " AND g.id IN (" . implode(',', $gE ?: [0]) . ")") . " ORDER BY g.nome", [tenant()]));
     },
     'grupo.salvar' => function ($d) {
         exigir_perfil('admin');

@@ -206,6 +206,34 @@ function perfil_permite($u, $perfis) {
     return false;
 }
 
+/* CCB v2 — escopo da Coordenação de Manutenção: quem tem perfil coord com grupos marcados (usuario_grupos, perfil 'coord')
+   só vê e trabalha nas casas desses grupos. Sem grupo marcado = todas as casas. Administração, gestão, procurador e
+   segurança veem todas. null = sem limite; [] = nenhuma casa. */
+function casas_do_escopo($u = null) {
+    $u = $u ?? eu();
+    if (!tem_perfil($u, 'coord') || tem_perfil($u, 'admin', 'gestao', 'procurador', 'seguranca')) return null;
+    $k = (int) $u['id'];
+    $tid = (int) $u['tenant_id'];
+    try { $gs = array_map('intval', array_column(linhas("SELECT grupo_id FROM usuario_grupos WHERE tenant_id = ? AND usuario_id = ? AND perfil = 'coord'", [$tid, $k]), 'grupo_id')); }
+    catch (Throwable $e) { $gs = []; }
+    if (!$gs) return null;
+    return array_map('intval', array_column(linhas("SELECT id FROM clientes WHERE tenant_id = ? AND grupo_id IN (" . implode(',', $gs) . ")", [$tid]), 'id'));
+}
+function grupos_do_escopo($u = null) {
+    $u = $u ?? eu();
+    if (casas_do_escopo($u) === null) return null;
+    return array_map('intval', array_column(linhas("SELECT grupo_id FROM usuario_grupos WHERE tenant_id = ? AND usuario_id = ? AND perfil = 'coord'", [(int) $u['tenant_id'], (int) $u['id']]), 'grupo_id'));
+}
+/* trecho SQL " AND <coluna> IN (...)" (só números inteiros) ou "" quando não há limite */
+function sql_escopo($coluna, $u = null) {
+    $c = casas_do_escopo($u);
+    return $c === null ? '' : " AND $coluna IN (" . implode(',', $c ?: [0]) . ")";
+}
+function exigir_casa_no_escopo($casaId, $u = null) {
+    $c = casas_do_escopo($u);
+    if ($c !== null && !in_array((int) $casaId, $c, true)) erro('Esta Casa de Oração não é de um grupo seu.', 403, 'SEM_PERMISSAO');
+}
+
 function exigir_perfil(...$perfis) {
     $u = eu();
     if (!perfil_permite($u, $perfis)) {

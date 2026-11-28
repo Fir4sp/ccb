@@ -22,6 +22,7 @@ return [
         $hoje = date('Y-m-d');
         $escritorio = tem_perfil($u, 'admin', 'coord', 'comercial');   /* v1.22.0 */
         $admin = ve_valores($u);
+        $E = sql_escopo('cliente_id', $u); $Ech = sql_escopo('ch.cliente_id', $u);   /* CCB v2: coordenação no próprio grupo */
 
         /* ---- OS de hoje e atrasadas ---- */
         /* v1.27.0: no Início cada um vê só as OS que são DELE (responsável ou escalado), inclusive o escritório.
@@ -87,14 +88,14 @@ return [
         $minhas = "t.tenant_id = ? AND t.excluido_em IS NULL AND t.status NOT IN ('feita','cancelada')
                    AND (t.para_todos = 1 OR EXISTS (SELECT 1 FROM tarefa_responsaveis r WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id AND r.usuario_id = ?)
                         OR (t.criado_por = ? AND NOT EXISTS (SELECT 1 FROM tarefa_responsaveis r2 WHERE r2.tenant_id = t.tenant_id AND r2.tarefa_id = t.id)))";
-        $osAbertas = (int) valor("SELECT COUNT(*) FROM ordens_servico WHERE tenant_id = ? AND excluido_em IS NULL AND status NOT IN ('Concluída','Cancelada','Serviço finalizado')", [$tid]);
+        $osAbertas = (int) valor("SELECT COUNT(*) FROM ordens_servico WHERE tenant_id = ? AND excluido_em IS NULL" . $E . " AND tipo <> 'visita' AND status NOT IN ('Concluída','Cancelada','Serviço finalizado')", [$tid]);
         $cel = ['osAbertas' => $osAbertas, 'minhasTarefas' => 0, 'minhasAtrasadas' => 0, 'osHoje' => count($os), 'chamadosAtivos' => null, 'atrasadasEquipe' => null];
         try {
             $cel['minhasTarefas'] = (int) valor("SELECT COUNT(*) FROM tarefas t WHERE $minhas", [$tid, $uid, $uid]);
             $cel['minhasAtrasadas'] = (int) valor("SELECT COUNT(*) FROM tarefas t WHERE $minhas AND t.data IS NOT NULL AND t.data < ?", [$tid, $uid, $uid, $hoje]);
         } catch (Throwable $e) { /* módulo de tarefas sem SQL 06 */ }
         if ($escritorio) {
-            $cel['chamadosAtivos'] = (int) valor("SELECT COUNT(*) FROM chamados WHERE tenant_id = ? AND excluido_em IS NULL AND status NOT IN ('Concluído','Não Aprovado')", [$tid]);
+            $cel['chamadosAtivos'] = (int) valor("SELECT COUNT(*) FROM chamados WHERE tenant_id = ? AND excluido_em IS NULL" . $E . " AND status NOT IN ('Concluído','Não Aprovado')", [$tid]);
             try { $cel['atrasadasEquipe'] = (int) valor("SELECT COUNT(*) FROM tarefas WHERE tenant_id = ? AND excluido_em IS NULL AND status NOT IN ('feita','cancelada') AND data < ?", [$tid, $hoje]); }
             catch (Throwable $e) {}
         }
@@ -111,7 +112,7 @@ return [
             return $r;
         }, linhas("SELECT ch.id, ch.numero, ch.status, ch.tipo_servico, ch.com_quem_falar, ch.atualizado_em, ch.valor, cl.nome AS cliente_nome
                      FROM chamados ch JOIN clientes cl ON cl.tenant_id = ch.tenant_id AND cl.id = ch.cliente_id
-                    WHERE ch.tenant_id = ? AND ch.excluido_em IS NULL AND ch.status IN ('Falta orçamento','Aguardando aprovação') AND ch.atualizado_em < ?
+                    WHERE ch.tenant_id = ? AND ch.excluido_em IS NULL" . $Ech . " AND ch.status IN ('Falta orçamento','Aguardando aprovação') AND ch.atualizado_em < ?
                     ORDER BY ch.atualizado_em LIMIT 15", [$tid, $limite]));
 
         /* ---- v1.14.0: propostas vencendo/vencidas e retornos marcados até hoje ---- */
@@ -120,7 +121,7 @@ return [
                                 (SELECT DATEDIFF(DATE_ADD(DATE(o.enviado_em), INTERVAL o.validade_dias DAY), CURDATE()) FROM orcamentos o
                                   WHERE o.tenant_id = ch.tenant_id AND o.chamado_id = ch.id AND o.excluido_em IS NULL AND o.enviado_em IS NOT NULL ORDER BY o.versao DESC LIMIT 1) AS resta
                            FROM chamados ch JOIN clientes cl ON cl.tenant_id = ch.tenant_id AND cl.id = ch.cliente_id
-                          WHERE ch.tenant_id = ? AND ch.excluido_em IS NULL AND ch.status = 'Aguardando aprovação'", [$tid]) as $c) {
+                          WHERE ch.tenant_id = ? AND ch.excluido_em IS NULL" . $Ech . " AND ch.status = 'Aguardando aprovação'", [$tid]) as $c) {
             if ($c['resta'] === null || (int) $c['resta'] > 3) continue;
             $r = ['id' => (int) $c['id'], 'numero' => (int) $c['numero'], 'clienteNome' => $c['cliente_nome'], 'comQuemFalar' => $c['com_quem_falar'],
                   'tipo' => (int) $c['resta'] < 0 ? 'vencida' : 'vencendo', 'dias' => (int) $c['resta']];
@@ -130,7 +131,7 @@ return [
         try {
             foreach (linhas("SELECT ch.id, ch.numero, ch.com_quem_falar, ch.valor, ch.proximo_retorno, cl.nome AS cliente_nome
                                FROM chamados ch JOIN clientes cl ON cl.tenant_id = ch.tenant_id AND cl.id = ch.cliente_id
-                              WHERE ch.tenant_id = ? AND ch.excluido_em IS NULL AND ch.proximo_retorno IS NOT NULL AND ch.proximo_retorno <= ?
+                              WHERE ch.tenant_id = ? AND ch.excluido_em IS NULL" . $Ech . " AND ch.proximo_retorno IS NOT NULL AND ch.proximo_retorno <= ?
                                 AND ch.status NOT IN ('Concluído','Não Aprovado') ORDER BY ch.proximo_retorno LIMIT 30", [$tid, $hoje]) as $c) {
                 $r = isset($out['propostas'][(int) $c['id']]) ? $out['propostas'][(int) $c['id']]
                    : ['id' => (int) $c['id'], 'numero' => (int) $c['numero'], 'clienteNome' => $c['cliente_nome'], 'comQuemFalar' => $c['com_quem_falar'], 'tipo' => 'retorno', 'dias' => null];
@@ -145,15 +146,15 @@ return [
         /* ---- números ---- */
         $n = function ($sql, $p) { return valor($sql, $p); };
         $num = [
-            'aEnviar'     => (int) $n("SELECT COUNT(*) FROM chamados WHERE tenant_id = ? AND excluido_em IS NULL AND status = 'Falta orçamento'", [$tid]),
-            'aguardando'  => (int) $n("SELECT COUNT(*) FROM chamados WHERE tenant_id = ? AND excluido_em IS NULL AND status = 'Aguardando aprovação'", [$tid]),
-            'osFaturar'   => (int) $n("SELECT COUNT(*) FROM ordens_servico WHERE tenant_id = ? AND excluido_em IS NULL AND status = 'Serviço finalizado'", [$tid]),
+            'aEnviar'     => (int) $n("SELECT COUNT(*) FROM chamados WHERE tenant_id = ? AND excluido_em IS NULL" . $E . " AND status = 'Falta orçamento'", [$tid]),
+            'aguardando'  => (int) $n("SELECT COUNT(*) FROM chamados WHERE tenant_id = ? AND excluido_em IS NULL" . $E . " AND status = 'Aguardando aprovação'", [$tid]),
+            'osFaturar'   => (int) $n("SELECT COUNT(*) FROM ordens_servico WHERE tenant_id = ? AND excluido_em IS NULL" . $E . " AND tipo <> 'visita' AND status = 'Serviço finalizado'", [$tid]),
             'tarefasAtrasadas' => (int) $n("SELECT COUNT(*) FROM tarefas WHERE tenant_id = ? AND excluido_em IS NULL AND status NOT IN ('feita','cancelada') AND data < ?", [$tid, $hoje]),
         ];
         if ($admin) {
-            $num['aguardandoValor'] = (float) $n("SELECT COALESCE(SUM(valor),0) FROM chamados WHERE tenant_id = ? AND excluido_em IS NULL AND status = 'Aguardando aprovação'", [$tid]);
+            $num['aguardandoValor'] = (float) $n("SELECT COALESCE(SUM(valor),0) FROM chamados WHERE tenant_id = ? AND excluido_em IS NULL" . $E . " AND status = 'Aguardando aprovação'", [$tid]);
             $num['aReceber'] = (float) $n("SELECT COALESCE(SUM(GREATEST(COALESCE(valor,0) - recebido, 0)),0) FROM chamados
-                                            WHERE tenant_id = ? AND excluido_em IS NULL AND status IN ('Aprovado','Em Andamento','Concluído')", [$tid]);
+                                            WHERE tenant_id = ? AND excluido_em IS NULL" . $E . " AND status IN ('Aprovado','Em Andamento','Concluído')", [$tid]);
         }
         $out['numeros'] = $num;
         return $out;

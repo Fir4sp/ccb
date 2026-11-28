@@ -79,7 +79,7 @@ function os_filtro_tecnico($u) {
         if ($casas !== null) $w .= " AND o.cliente_id IN (" . implode(',', $casas ?: [0]) . ")";
         return [$w, []];
     }
-    if (!os_eh_tecnico($u)) return ['', []];
+    if (!os_eh_tecnico($u)) return [sql_escopo('o.cliente_id', $u), []];   /* CCB v2: coordenação no próprio grupo */
     return [" AND (o.responsavel_id = ? OR EXISTS (SELECT 1 FROM os_visitas v JOIN os_visita_tecnicos vt ON vt.tenant_id = v.tenant_id AND vt.visita_id = v.id
                  WHERE v.tenant_id = o.tenant_id AND v.os_id = o.id AND v.excluido_em IS NULL AND vt.usuario_id = ?))", [(int) $u['id'], (int) $u['id']]];
 }
@@ -425,6 +425,7 @@ return [
         $chId = (int) ($d['chamadoId'] ?? 0);
         $ch = $chId ? linha("SELECT * FROM chamados WHERE id = ? AND tenant_id = ? AND excluido_em IS NULL", [$chId, $tid]) : null;
         if (!$ch) erro('Escolha o chamado da OS.');
+        exigir_casa_no_escopo((int) $ch['cliente_id'], $u);
         [$campos, $meta] = os_dados_cabecalho($d, $tid);
         if (!$meta['tipoServico']) { $meta['tipoServico'] = $ch['tipo_servico']; $campos['checklist'] = json_encode($meta, JSON_UNESCAPED_UNICODE); }
         $etapas = is_array($d['etapas'] ?? null) ? $d['etapas'] : [];
@@ -460,6 +461,7 @@ return [
         if ($novoCli && $novoCli !== (int) $o['cliente_id']) {
             $nc = linha("SELECT id, nome FROM clientes WHERE id = ? AND tenant_id = ? AND excluido_em IS NULL", [$novoCli, $tid]);
             if (!$nc) erro('Cliente não encontrado.');
+            exigir_casa_no_escopo((int) $nc['id'], $u);
             $cv = $o['tipo'] === 'visita' ? os_casas_visita($u) : null;
             if ($cv !== null && !in_array((int) $nc['id'], $cv, true)) erro('Esta Casa de Oração não é de um grupo seu.', 403, 'SEM_PERMISSAO');
             $campos['cliente_id'] = (int) $nc['id'];

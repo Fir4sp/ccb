@@ -628,6 +628,9 @@
     const [listaGrupos, setListaGrupos] = useState([]);
     useEffect(() => { api("clientes.grupos").then(setListaGrupos, () => {}); }, []);
     const ehOrientadora = f.perfil === "orientadora" || Object.prototype.hasOwnProperty.call(extras, "orientadora");
+    const [gruposCoord, setGruposCoord] = useState(usuario.gruposCoord || []);   /* CCB v2: grupos da Coordenação de Manutenção */
+    const ehCoord = f.perfil === "coord" || Object.prototype.hasOwnProperty.call(extras, "coord");
+    const souAdmin = K.temPerfil(sessao, "admin");
     const [erro, setErro] = useState("");
     const [enviando, setEnviando] = useState(false);
     const mudar = k => v => setF(Object.assign({}, f, { [k]: v }));
@@ -668,7 +671,7 @@
       setEnviando(true);
       const ext = f.perfil === "cliente" ? [] : Object.keys(extras).filter(p => p !== f.perfil).map(p => ({ perfil: p, validoAte: extras[p] || "" }));
       try {
-        const r = await api("usuarios.salvar", Object.assign({}, f, { unidades: (f.unidades || []).map(x => x.id), extras: ext, gruposOrientadora: ehOrientadora ? gruposOri : [] }));
+        const r = await api("usuarios.salvar", Object.assign({}, f, { unidades: (f.unidades || []).map(x => x.id), extras: ext, gruposOrientadora: ehOrientadora ? gruposOri : [] }, souAdmin ? { gruposCoord: ehCoord ? gruposCoord : [] } : {}));
         if (novo && fotoNova && r && r.id) {
           try { await K.enviarArquivo("usuarios.foto", fotoNova.arquivo, { usuarioId: r.id }); }
           catch (x) { K.avisar("Usuário criado, mas a foto não subiu: " + x.message, true); }
@@ -719,6 +722,12 @@
         h("small", null, "Ela vê e analisa os pedidos de limpeza das casas destes grupos."),
         listaGrupos.length ? h("div", { className: "us-extras" }, listaGrupos.filter(g => g.ativo || gruposOri.indexOf(g.id) >= 0).map(g => h("label", { key: g.id, className: "check" },
           h("input", { type: "checkbox", checked: gruposOri.indexOf(g.id) >= 0, onChange: e => setGruposOri(l => e.target.checked ? l.concat([g.id]) : l.filter(x => x !== g.id)) }), g.nome)))
+          : h("small", { className: "cel-sub" }, "Cadastre os grupos em Casas de Oração › Grupos.")) : null,
+      ehCoord && souAdmin ? h("div", { className: "campo" },   /* CCB v2 */
+        h("span", null, "Grupos que coordena (manutenção)"),
+        h("small", null, "Vê e trabalha só nos chamados, OS e casas destes grupos. Nenhum marcado = todas as casas."),
+        listaGrupos.length ? h("div", { className: "us-extras" }, listaGrupos.filter(g => g.ativo || gruposCoord.indexOf(g.id) >= 0).map(g => h("label", { key: g.id, className: "check" },
+          h("input", { type: "checkbox", checked: gruposCoord.indexOf(g.id) >= 0, onChange: e => setGruposCoord(l => e.target.checked ? l.concat([g.id]) : l.filter(x => x !== g.id)) }), g.nome)))
           : h("small", { className: "cel-sub" }, "Cadastre os grupos em Casas de Oração › Grupos.")) : null,
       !novo ? h(Campo, { rotulo: "Situação" },
         h("select", { value: f.status, onChange: e => mudar("status")(e.target.value), disabled: euMesmo },
