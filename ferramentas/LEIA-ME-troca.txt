@@ -1,0 +1,58 @@
+SISTEMA CCB v__VERSAO__ — TROCA DIRETA NO __ENDERECO__ (a v1 ainda não está em uso)
+=================================================================================
+
+Ideia: guardar a v1 inteira, colocar a v2 no lugar e, se der ruim, voltar a v1 em minutos.
+A v1 NÃO é apagada de cara: a pasta antiga é RENOMEADA (o importador da v2 lê os dados dela),
+e o banco da v1 fica intacto (a v2 usa um banco NOVO).
+
+Conteúdo:
+  1-banco-de-dados/      -> vai no phpMyAdmin do banco NOVO
+  2-arquivos-do-site/    -> vai para a pasta nova "ccb"
+  SENHA-PROVISORIA.txt   -> acesso do primeiro login (guarde; não enviar ao site; não colar em chat)
+
+PASSO A PASSO (hPanel da Hostinger)
+-----------------------------------
+1) BACKUP (obrigatório):
+   a) Gerenciador de arquivos > clique com o botão direito na pasta "ccb" > Compactar (zip) > baixe o zip para o computador.
+   b) phpMyAdmin do banco u192849708_ccb > Exportar > Executar > guarde o arquivo .sql.
+
+2) RENOMEAR a pasta antiga: "ccb" -> "ccb-antigo" (botão direito > Renomear). NÃO apague ainda.
+   Crie uma pasta nova e vazia chamada "ccb" no mesmo lugar.
+
+3) BANCO NOVO: Bancos de dados > Gerenciamento > criar banco e usuário novos (ex.: u192849708_ccb2).
+   Guarde a senha num lugar seguro. Não mande a senha no chat.
+   (Não use o banco da v1: as tabelas têm os mesmos nomes e a volta ficaria impossível.)
+
+4) ESTRUTURA: phpMyAdmin do banco NOVO > Importar:
+     a) 1_estrutura_completa.sql  > Executar
+     b) 2_criar_organizacao.sql    > Executar
+
+5) ARQUIVOS: na pasta nova "ccb", envie TODO o conteúdo de 2-arquivos-do-site
+   (inclusive o .htaccess e as pastas arquivos e _ses). Dica: compacte em zip, envie e use "Extrair".
+
+6) CONFIGURAÇÃO: em ccb/nucleo, copie config.exemplo.php com o nome config.php e edite o config.php:
+     - DB_NOME, DB_USUARIO e DB_SENHA = os dados do banco NOVO (passo 3);
+     - na linha define('V1_PASTA' ...): tire as duas barras (//) do começo e troque '/ccb' por '/ccb-antigo'.
+       Fica assim:  define('V1_PASTA', dirname(__DIR__, 2) . '/ccb-antigo');
+       (o importador lê sozinho o banco e as fotos da v1 nessa pasta — nenhuma senha é copiada)
+
+7) TESTE DE SAÚDE: https://__ENDERECO__/api.php?acao=saude  -> deve aparecer "ok".
+
+8) PRIMEIRO ACESSO: https://__ENDERECO__ (Ctrl+Shift+R) com o e-mail e a senha do SENHA-PROVISORIA.txt.
+   O sistema pede uma senha nova.
+
+9) IMPORTAR DA v1: Configurações > Importar da v1 > "1. Simular" (não grava nada). Confira os números e os avisos.
+   Se estiver certo: "2. Importar de verdade".
+
+10) Saia e entre com o SEU usuário de sempre (o da v1, mesma senha). Em Usuários, desative o usuário "Instalação".
+
+11) TESTAR: chamados, aprovação, OS, CNS Limpeza (pedido, análises, consolidação, separação em PDF, estoque),
+    Visitas CNS, Área da Casa de Oração, e no celular (fechar e abrir o app duas vezes para pegar a versão nova).
+
+DEU BOM?
+  - Volte a comentar (//) a linha V1_PASTA no config.php.
+  - Apague a pasta "ccb-antigo" (o zip do passo 1 continua guardado no seu computador).
+
+DEU RUIM? (volta em minutos)
+  - Renomeie a pasta nova "ccb" para "ccb-v2-com-problema" e "ccb-antigo" de volta para "ccb".
+  - A v1 volta como estava (o banco dela não foi mexido). Me conte o que aconteceu.

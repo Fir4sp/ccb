@@ -2,6 +2,13 @@
 Options -Indexes
 DirectoryIndex index.html index.php
 
+# CCB v2: sempre HTTPS (como a v1 fazia)
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteCond %{HTTPS} !=on
+  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+</IfModule>
+
 # ---- bloqueia arquivos que nunca devem ser baixados (sobras de pacote, backups, SQL, anotações) ----
 <FilesMatch "(?i)\.(sql|md|zip|rar|7z|bak|old|log|ini|sh|env|txt|dist|orig)$">
   Require all denied

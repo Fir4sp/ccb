@@ -1,11 +1,12 @@
 #!/bin/bash
 # CCB v2 — monta o pacote de INSTALAÇÃO NOVA (endereço novo, banco novo).
-# Uso: bash ferramentas/pacote_instalacao.sh <pasta de saída> [endereço, ex.: teste-ccb.xclim.com.br]
+# Uso: bash ferramentas/pacote_instalacao.sh <pasta de saída> [endereço, ex.: teste-ccb.xclim.com.br] [nova|troca]
+#   nova  = endereço novo (LEIA-ME-instalacao.txt) · troca = no lugar da v1, guardando a pasta antiga (LEIA-ME-troca.txt)
 # Gera: zip com 1-banco-de-dados/, 2-arquivos-do-site/, LEIA-ME.txt e SENHA-PROVISORIA.txt.
 # A senha provisória é aleatória, sai só no pacote (nunca no GitHub) e precisa ser trocada no primeiro acesso.
 set -e
 cd "$(dirname "$0")/.."
-SAIDA=${1:?informe a pasta de saída}; ENDERECO=${2:-teste-ccb.xclim.com.br}
+SAIDA=${1:?informe a pasta de saída}; ENDERECO=${2:-teste-ccb.xclim.com.br}; MODO=${3:-nova}
 VERSAO=$(grep -o 'const VERSAO = "[^"]*"' sw.js | cut -d'"' -f2)
 P="$SAIDA/ccb-v$VERSAO-instalacao"; rm -rf "$P"; mkdir -p "$P/1-banco-de-dados" "$P/2-arquivos-do-site"
 S="$P/2-arquivos-do-site"
@@ -32,7 +33,7 @@ O sistema pede para trocar a senha no primeiro acesso.
 Use este acesso só para importar os dados da v1. Depois entre com o seu usuário de sempre
 (o da v1, mesma senha) e desative o usuário "Instalação" em Usuários.
 TXT
-cp ferramentas/LEIA-ME-instalacao.txt "$P/LEIA-ME.txt"
+if [ "$MODO" = troca ]; then cp ferramentas/LEIA-ME-troca.txt "$P/LEIA-ME.txt"; else cp ferramentas/LEIA-ME-instalacao.txt "$P/LEIA-ME.txt"; fi
 sed -i "s#__ENDERECO__#$ENDERECO#g; s#__VERSAO__#$VERSAO#g" "$P/LEIA-ME.txt"
 (cd "$SAIDA" && rm -f "ccb-v$VERSAO-instalacao.zip" && zip -qr "ccb-v$VERSAO-instalacao.zip" "ccb-v$VERSAO-instalacao")
 echo "$SAIDA/ccb-v$VERSAO-instalacao.zip"
