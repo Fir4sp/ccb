@@ -8,6 +8,12 @@
 
 if (!defined('KSAAS')) { http_response_code(403); exit; }
 
+/* CCB v2: sem o config.php a API responde uma mensagem clara (antes era erro 500 em branco) */
+if (!is_file(__DIR__ . '/config.php')) {
+    http_response_code(500); header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(['ok' => false, 'erro' => 'Falta o arquivo nucleo/config.php (copie o config.exemplo.php com esse nome e preencha).', 'codigo' => 'SEM_CONFIG'], JSON_UNESCAPED_UNICODE);
+    exit;
+}
 require __DIR__ . '/config.php';
 
 /* ---------- resposta ---------- */
