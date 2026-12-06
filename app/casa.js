@@ -23,6 +23,7 @@
     const [enviando, setEnviando] = useState(false);
     const [errForm, setErrForm] = useState("");
     const [anexosDe, setAnexosDe] = useState(null);   /* CCB v2.1 */
+    const [pendentes, setPendentes] = useState([]);   /* CCB v2.1.1: fotos e arquivos junto com o pedido */
     function carregar() { api("chamados.casa.resumo", { clienteId: casa }).then(r => { setD(r); setErro(""); }, e => setErro(e.message)); }
     useEffect(carregar, [casa]); // eslint-disable-line
     if (erro && !d) return h("div", { className: "bloco vazio" }, h(Aviso, null, erro), h("button", { className: "bt", onClick: carregar }, "Tentar de novo"));
@@ -39,7 +40,9 @@
       if (!f.tipoServico) return setErrForm("Escolha o tipo de serviço.");
       if (f.necessidade.trim().length < 5) return setErrForm("Descreva o que está acontecendo.");
       setEnviando(true);
-      try { const r = await api("chamados.casa.abrir", Object.assign({ clienteId: cli }, f)); K.avisar("Pedido enviado: chamado " + r.numero + "."); setF({ tipoServico: "", necessidade: "", comQuemFalar: "" }); carregar(); }
+      try { const r = await api("chamados.casa.abrir", Object.assign({ clienteId: cli }, f));
+        if (pendentes.length && K.enviarPendentes) await K.enviarPendentes(r.id, pendentes);
+        K.avisar("Pedido enviado: chamado " + r.numero + "."); setF({ tipoServico: "", necessidade: "", comQuemFalar: "" }); setPendentes([]); carregar(); }
       catch (x) { setErrForm(x.message); }
       setEnviando(false);
     }
@@ -72,6 +75,7 @@
               h("option", { value: "" }, "Escolha…"), d.tipos.map(t => h("option", { key: t, value: t }, t)))),
             h(Campo, { rotulo: "O que está acontecendo?" }, h("textarea", { rows: 4, value: f.necessidade, placeholder: "ex.: tomada do salão sem energia; vazamento na pia da cozinha…", onChange: e => mudar("necessidade")(e.target.value) })),
             h(Campo, { rotulo: "Com quem falar na casa (nome e telefone)" }, h("input", { className: "entrada-texto", value: f.comQuemFalar, maxLength: 150, onChange: e => mudar("comQuemFalar")(e.target.value) })),
+            K.AnexosPendentes ? h(K.AnexosPendentes, { lista: pendentes, setLista: setPendentes }) : null,
             h("div", { style: { textAlign: "right" } }, h("button", { type: "button", className: "bt bt-marca", disabled: enviando, onClick: pedir }, enviando ? "Enviando…" : "Enviar pedido")))),
         !K.temPerfil(sessao, "cliente", "escrita") ? null : h("div", { className: "bloco" },
           h("div", { className: "bloco-cab" }, h("h2", null, "Material de limpeza"), h("p", null, "Pedido do mês do CNS Limpeza.")),

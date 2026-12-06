@@ -175,8 +175,8 @@ function tenant() { return (int) eu()['tenant_id']; }
 /* CCB v2: + gestao (Gestão de Manutenção), procurador e seguranca (Segurança do Trabalho) — aprovam/dão parecer nos chamados */
 /* CCB v2.1: + escrita (Escrita da casa), sec_manut (Secretário da Manutenção), sec_setor (Secretaria do Setor).
    Nomes na tela: coord = Apoio (no seu grupo) · gestao = Gestão da Manutenção · tecnico = Manutenção local (presa à casa). */
-const PERFIS_TODOS = ['admin', 'financeiro', 'comercial', 'coord', 'gestao', 'sec_manut', 'procurador', 'seguranca', 'tecnico', 'escrita', 'orientadora', 'coord_cns', 'compras', 'sec_setor', 'cliente'];
-const PERFIS_INTERNOS = ['admin', 'financeiro', 'comercial', 'coord', 'gestao', 'sec_manut', 'procurador', 'seguranca', 'tecnico', 'escrita', 'orientadora', 'coord_cns', 'compras', 'sec_setor'];   /* CCB v2: + CNS Limpeza */
+const PERFIS_TODOS = ['admin', 'financeiro', 'comercial', 'coord', 'gestao', 'sec_manut', 'procurador', 'seguranca', 'tecnico', 'escrita', 'assessor', 'orientadora', 'coord_cns', 'compras', 'sec_setor', 'cliente'];
+const PERFIS_INTERNOS = ['admin', 'financeiro', 'comercial', 'coord', 'gestao', 'sec_manut', 'procurador', 'seguranca', 'tecnico', 'escrita', 'assessor', 'orientadora', 'coord_cns', 'compras', 'sec_setor'];   /* CCB v2: + CNS Limpeza · v2.1.1: assessor (Assessor de grupo) */
 /* perfis presos a uma Casa de Oração (usuarios.cliente_id) */
 const PERFIS_LOCAIS = ['tecnico', 'escrita'];
 /* acesso total a todas as casas e grupos na Manutenção */

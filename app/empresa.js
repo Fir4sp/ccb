@@ -42,7 +42,7 @@
     /* CCB v2.1: Escrita abre na área da casa; Segurança no módulo dela; Secretaria do Setor na Secretaria */
     if (K.temPerfil(sessao, "escrita") && !K.temPerfil(sessao, "admin", "coord", "tecnico") && podeVer("casa", sessao)) return "casa";
     if (K.temPerfil(sessao, "seguranca") && !K.temPerfil(sessao, "admin", "coord") && podeVer("seguranca", sessao)) return "seguranca";
-    if (K.temPerfil(sessao, "sec_setor") && !K.temPerfil(sessao, "admin", "coord", "tecnico", "orientadora", "coord_cns", "compras", "seguranca", "procurador")) return "secretaria";
+    if (K.temPerfil(sessao, "sec_setor", "assessor") && !K.temPerfil(sessao, "admin", "coord", "tecnico", "orientadora", "coord_cns", "compras", "seguranca", "procurador")) return "secretaria";
     if (K.temPerfil(sessao, "orientadora", "coord_cns", "compras") && !K.temPerfil(sessao, "admin", "coord", "tecnico") && podeVer("limpeza", sessao)) return "limpeza";
     if (sessao.usuario.perfil === "financeiro" && podeVer("financeiro", sessao)) return "financeiro";   // v1.22.0
     return K.soTecnico(sessao) && podeVer("os", sessao) ? "os" : "inicio";   // técnico abre direto nas OS dele
@@ -508,7 +508,7 @@
   /* ---------------- usuários ---------------- */
 
   /* CCB v2: perfis do Sistema CCB (Financeiro e Comercial do SGClim não são usados) */
-  const PERFIS_EDITAVEIS = ["admin", "gestao", "sec_manut", "coord", "procurador", "tecnico", "coord_cns", "orientadora", "compras", "seguranca", "sec_setor", "cliente", "escrita"];   /* CCB v2.1 */
+  const PERFIS_EDITAVEIS = ["admin", "gestao", "sec_manut", "coord", "procurador", "tecnico", "coord_cns", "orientadora", "compras", "seguranca", "sec_setor", "cliente", "escrita", "assessor"];   /* CCB v2.1 */
   const PERFIS_EXTRAS = PERFIS_EDITAVEIS.filter(p => p !== "cliente");
   const PERFIS_LOCAIS = ["cliente", "tecnico", "escrita"];   /* presos a uma Casa de Oração */
   const DESCR_PERFIL = {
@@ -520,6 +520,7 @@
     sec_manut: "Secretário da Manutenção: acesso total aos chamados e OS de todas as casas e grupos (não aprova valor).",
     escrita: "Escrita: vê tudo da própria Casa de Oração — chamados, OS, visitas, pedidos de limpeza e certificados.",
     sec_setor: "Secretaria do Setor: publica eventos, reuniões e documentos (todos veem).",
+    assessor: "Assessor de grupo: ligado aos grupos marcados abaixo. O acesso ainda vai ser definido (por enquanto vê a Secretaria).",
     procurador: "Aprova os chamados acima da alçada da Gestão.",
     seguranca: "Segurança do Trabalho: dá o parecer nos tipos de serviço marcados (elétrica, telhado, incêndio…).",
     tecnico: "Manutenção local: abre, altera e encerra os chamados da própria casa e executa as OS dela. Depois que o chamado sai para o Apoio/Gestão, só acompanha.",
@@ -674,7 +675,7 @@
                 (u.extras || []).filter(x => x.perfil !== u.perfil).length ? h("div", { className: "cel-sub" }, "+ " + u.extras.filter(x => x.perfil !== u.perfil).map(x => K.PERFIS[x.perfil] + (x.validoAte ? (x.vencido ? " (vencido)" : " até " + x.validoAte.split("-").reverse().join("/")) : "")).join(", ")) : null),
               h("td", null, u.clienteNome ? h("div", null, u.clienteNome) : null,
                 u.unidades && u.unidades.length ? h("div", { className: "cel-sub" }, "+ " + u.unidades.map(x => x.nome).join(", ")) : null,
-                (u.gruposCoord || []).length || (u.gruposOrientadora || []).length ? h("div", { className: "cel-sub" }, "Grupos: " + (u.gruposNomes || []).join(", ")) : null,
+                (u.gruposCoord || []).length || (u.gruposOrientadora || []).length || (u.gruposAssessor || []).length ? h("div", { className: "cel-sub" }, "Grupos: " + (u.gruposNomes || []).join(", ")) : null,
                 !u.clienteNome && !(u.gruposNomes || []).length ? h("span", { className: "cel-sub" }, PERFIS_LOCAIS.indexOf(u.perfil) >= 0 ? "Sem casa — ajuste o cadastro" : "Todas") : null),
               h("td", null, h("span", { className: "selo " + (u.status === "ativo" ? "selo-ok" : "selo-off") }, u.status === "ativo" ? "Ativo" : "Inativo")),
               h("td", null, K.dataHora(u.ultimoAcesso)),
@@ -700,6 +701,8 @@
     const ehOrientadora = f.perfil === "orientadora" || Object.prototype.hasOwnProperty.call(extras, "orientadora");
     const [gruposCoord, setGruposCoord] = useState(usuario.gruposCoord || []);   /* CCB v2: grupos da Coordenação de Manutenção */
     const ehCoord = f.perfil === "coord" || Object.prototype.hasOwnProperty.call(extras, "coord");
+    const [gruposAs, setGruposAs] = useState(usuario.gruposAssessor || []);   /* CCB v2.1.1: Assessor de grupo */
+    const ehAssessor = f.perfil === "assessor" || Object.prototype.hasOwnProperty.call(extras, "assessor");
     const souAdmin = K.temPerfil(sessao, "admin");
     const [erro, setErro] = useState("");
     const [enviando, setEnviando] = useState(false);
@@ -741,7 +744,7 @@
       setEnviando(true);
       const ext = f.perfil === "cliente" ? [] : Object.keys(extras).filter(p => p !== f.perfil).map(p => ({ perfil: p, validoAte: extras[p] || "" }));
       try {
-        const r = await api("usuarios.salvar", Object.assign({}, f, { unidades: (f.unidades || []).map(x => x.id), extras: ext, gruposOrientadora: ehOrientadora ? gruposOri : [] }, souAdmin ? { gruposCoord: ehCoord ? gruposCoord : [] } : {}));
+        const r = await api("usuarios.salvar", Object.assign({}, f, { unidades: (f.unidades || []).map(x => x.id), extras: ext, gruposOrientadora: ehOrientadora ? gruposOri : [], gruposAssessor: ehAssessor ? gruposAs : [] }, souAdmin ? { gruposCoord: ehCoord ? gruposCoord : [] } : {}));
         if (novo && fotoNova && r && r.id) {
           try { await K.enviarArquivo("usuarios.foto", fotoNova.arquivo, { usuarioId: r.id }); }
           catch (x) { K.avisar("Usuário criado, mas a foto não subiu: " + x.message, true); }
@@ -798,6 +801,11 @@
         h("small", null, "Ela vê e analisa os pedidos de limpeza das casas destes grupos."),
         listaGrupos.length ? h("div", { className: "us-extras" }, listaGrupos.filter(g => g.ativo || gruposOri.indexOf(g.id) >= 0).map(g => h("label", { key: g.id, className: "check" },
           h("input", { type: "checkbox", checked: gruposOri.indexOf(g.id) >= 0, onChange: e => setGruposOri(l => e.target.checked ? l.concat([g.id]) : l.filter(x => x !== g.id)) }), g.nome)))
+          : h("small", { className: "cel-sub" }, "Cadastre os grupos em Casas de Oração › Grupos.")) : null,
+      ehAssessor ? h("div", { className: "campo" },   /* CCB v2.1.1 */
+        h("span", null, "Grupos do Assessor"),
+        listaGrupos.length ? h("div", { className: "us-extras" }, listaGrupos.filter(g => g.ativo || gruposAs.indexOf(g.id) >= 0).map(g => h("label", { key: g.id, className: "check" },
+          h("input", { type: "checkbox", checked: gruposAs.indexOf(g.id) >= 0, onChange: e => setGruposAs(l => e.target.checked ? l.concat([g.id]) : l.filter(x => x !== g.id)) }), g.nome)))
           : h("small", { className: "cel-sub" }, "Cadastre os grupos em Casas de Oração › Grupos.")) : null,
       ehCoord && souAdmin ? h("div", { className: "campo" },   /* CCB v2 */
         h("span", null, "Grupos do Apoio (manutenção)"),

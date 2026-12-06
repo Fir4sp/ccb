@@ -1194,6 +1194,7 @@
     const local = K.soTecnico(sessao);
     const comCasa = novo || chamado.status === "Falta orçamento";
     const travado = local && !comCasa;
+    const [pendentes, setPendentes] = useState([]);   /* CCB v2.1.1: anexos escolhidos no chamado novo */
     const podeEncerrar = local && ["Aprovado", "Em Andamento"].indexOf(chamado.status) >= 0;
     const statusOps = local && comCasa ? op.status.filter(s => ["Falta orçamento", "Aguardando aprovação", "Cancelado"].indexOf(s.nome) >= 0) : op.status;
     if (travado) consulta = true;
@@ -1244,6 +1245,7 @@
       setEnviando(true);
       try {
         const c = await api("chamados.salvar", dadosEnvio());
+        if (novo && pendentes.length && K.enviarPendentes) await K.enviarPendentes(c.id, pendentes);
         if (w) {
           let cli = { nome: c.clienteNome };
           try { cli = await api("clientes.obter", { id: c.clienteId }); } catch (x) { /* segue com o nome */ }
@@ -1329,7 +1331,8 @@
         final ? h(Campo, { rotulo: "Fechado em" }, h(Texto, { valor: f.fechadoEm, aoMudar: mudar("fechadoEm"), type: "date" })) : null),
       h(Campo, { rotulo: "Descrição do problema e do serviço a executar", dica: "O que a casa relatou e o que vai ser feito. Sai no orçamento e na OS." }, h("textarea", { value: f.necessidade || "", onChange: e => mudar("necessidade")(e.target.value) })),
       ehAdmin ? (carga !== "ok" ? h("div", { className: "vazio" }, carga === "carregando" ? "Carregando orçamento…" : h(Aviso, null, carga))
-        : h(Orcamento, { orc, setOrc, cat, f, mudar, recebidoTravado: finTemParcelas })) : null));
+        : h(Orcamento, { orc, setOrc, cat, f, mudar, recebidoTravado: finTemParcelas })) : null),
+      novo && K.AnexosPendentes ? h("div", { className: "bloco", style: { padding: "4px 14px 12px", marginTop: 12 } }, h(K.AnexosPendentes, { lista: pendentes, setLista: setPendentes })) : null);
   }
 
   /* CCB v2.1: técnicos da Segurança do Trabalho designados para o serviço */

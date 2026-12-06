@@ -427,17 +427,19 @@
   /* ---------------- formatos ---------------- */
 
   /* CCB v2.1: nomes da CCB — Apoio (coord, no seu grupo), Gestão da Manutenção, Manutenção local (tecnico, presa à casa) */
-  const PERFIS = { admin: "Administrador", financeiro: "Financeiro", comercial: "Comercial", coord: "Apoio", gestao: "Gestão da Manutenção", sec_manut: "Secretário da Manutenção", procurador: "Procurador", seguranca: "Segurança do Trabalho", tecnico: "Manutenção local", escrita: "Escrita", orientadora: "Orientadora CNS", coord_cns: "Coordenação CNS", compras: "Compras", sec_setor: "Secretaria do Setor", cliente: "Casa de Oração" };
+  const PERFIS = { admin: "Administrador", financeiro: "Financeiro", comercial: "Comercial", coord: "Apoio", gestao: "Gestão da Manutenção", sec_manut: "Secretário da Manutenção", procurador: "Procurador", seguranca: "Segurança do Trabalho", tecnico: "Manutenção local", escrita: "Escrita", assessor: "Assessor de grupo", orientadora: "Orientadora CNS", coord_cns: "Coordenação CNS", compras: "Compras", sec_setor: "Secretaria do Setor", cliente: "Casa de Oração" };
   /* CCB v2.1: departamentos = perfis organizados; "local" = presa a uma Casa de Oração; "grupo" = marca os grupos */
   const DEPARTAMENTOS = [
     { nome: "Manutenção", perfis: [
       { p: "gestao", d: "Acesso total: todas as casas e grupos" }, { p: "sec_manut", d: "Acesso total aos chamados de todas as casas e grupos" },
-      { p: "coord", d: "Acesso total no seu grupo (8.1, 8.2…)", grupo: true }, { p: "procurador", d: "Aprova os chamados acima da alçada da Gestão" },
+      { p: "coord", d: "Acesso total no seu grupo (8.1, 8.2…)", grupo: true },
       { p: "tecnico", d: "Chamados e OS da própria casa", local: true }] },
     { nome: "CNS Limpeza", perfis: [{ p: "coord_cns", d: "Ciclos, catálogo, análise final" }, { p: "orientadora", d: "Pedidos e visitas do seu grupo", grupo: true }, { p: "compras", d: "Consolidação e compra" }] },
     { nome: "Segurança do Trabalho", perfis: [{ p: "seguranca", d: "Parecer, EPI e certificados" }] },
     { nome: "Secretaria do Setor", perfis: [{ p: "sec_setor", d: "Publica eventos, reuniões e documentos" }] },
-    { nome: "Casa de Oração", perfis: [{ p: "cliente", d: "Conta da casa: pede manutenção e limpeza", local: true }, { p: "escrita", d: "Vê tudo da própria casa", local: true }] },
+    /* CCB v2.1.1: departamento "ADM" (antes "Casa de Oração") — só o nome mudou; funções e liberação iguais */
+    { nome: "ADM", perfis: [{ p: "cliente", d: "Conta da casa: pede manutenção e limpeza", local: true }, { p: "escrita", d: "Vê tudo da própria casa", local: true },
+      { p: "assessor", d: "Assessor do grupo (acesso a definir)", grupo: true }, { p: "procurador", d: "Aprova os chamados acima da alçada da Gestão" }] },
     { nome: "Administração", perfis: [{ p: "admin", d: "Administra o sistema e os usuários" }] },
   ];
   const departamentoDe = p => { const d = DEPARTAMENTOS.find(x => x.perfis.some(y => y.p === p)); return d ? d.nome : "Outros"; };

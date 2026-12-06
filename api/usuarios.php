@@ -59,14 +59,16 @@ return [
                          WHERE u.tenant_id = ? AND u.excluido_em IS NULL ORDER BY u.nome", [$tid]);
         $uni = usuarios_unidades($tid);
         $ext = usuarios_extras($tid);
-        $grp = []; $grc = [];   /* CCB v2: grupos em que a pessoa é Orientadora CNS / Coordenação de Manutenção */
-        try { foreach (linhas("SELECT usuario_id, perfil, grupo_id FROM usuario_grupos WHERE tenant_id = ? AND perfil IN ('orientadora','coord')", [$tid]) as $g) {
-            if ($g['perfil'] === 'coord') $grc[(int) $g['usuario_id']][] = (int) $g['grupo_id']; else $grp[(int) $g['usuario_id']][] = (int) $g['grupo_id']; } } catch (Throwable $e) {}
+        $grp = []; $grc = []; $gra = [];   /* CCB v2: grupos em que a pessoa é Orientadora CNS / Apoio · v2.1.1: Assessor de grupo */
+        try { foreach (linhas("SELECT usuario_id, perfil, grupo_id FROM usuario_grupos WHERE tenant_id = ? AND perfil IN ('orientadora','coord','assessor')", [$tid]) as $g) {
+            if ($g['perfil'] === 'coord') $grc[(int) $g['usuario_id']][] = (int) $g['grupo_id'];
+            elseif ($g['perfil'] === 'assessor') $gra[(int) $g['usuario_id']][] = (int) $g['grupo_id'];
+            else $grp[(int) $g['usuario_id']][] = (int) $g['grupo_id']; } } catch (Throwable $e) {}
         $gNomes = array_column(linhas("SELECT id, nome FROM grupos WHERE tenant_id = ?", [$tid]), 'nome', 'id');   /* CCB v2.1 */
-        return array_map(function ($r) use ($uni, $ext, $grp, $grc, $gNomes) {
-            $gs = array_values(array_unique(array_merge($grc[(int) $r['id']] ?? [], $grp[(int) $r['id']] ?? [])));
+        return array_map(function ($r) use ($uni, $ext, $grp, $grc, $gra, $gNomes) {
+            $gs = array_values(array_unique(array_merge($grc[(int) $r['id']] ?? [], $grp[(int) $r['id']] ?? [], $gra[(int) $r['id']] ?? [])));
             return array_merge(usuario_publico($r), ['clienteNome' => $r['cliente_nome'], 'unidades' => $uni[(int) $r['id']] ?? [], 'extras' => $ext[(int) $r['id']] ?? [],
-                                                     'gruposOrientadora' => $grp[(int) $r['id']] ?? [], 'gruposCoord' => $grc[(int) $r['id']] ?? [],
+                                                     'gruposOrientadora' => $grp[(int) $r['id']] ?? [], 'gruposCoord' => $grc[(int) $r['id']] ?? [], 'gruposAssessor' => $gra[(int) $r['id']] ?? [],
                                                      'gruposNomes' => array_values(array_filter(array_map(function ($g) use ($gNomes) { return $gNomes[$g] ?? null; }, $gs)))]);
         }, $rows);
     },
@@ -180,6 +182,15 @@ return [
             if ($temOri && !$gs) erro('Marque o grupo (ou os grupos) em que a pessoa é Orientadora CNS.');
             q("DELETE FROM usuario_grupos WHERE tenant_id = ? AND usuario_id = ? AND perfil = 'orientadora'", [$tid, $id]);
             foreach ($gs as $g) q("INSERT INTO usuario_grupos (tenant_id, usuario_id, perfil, grupo_id) VALUES (?, ?, 'orientadora', ?)", [$tid, $id, $g]);
+        }
+        /* CCB v2.1.1: Assessor de grupo — grupos dele */
+        if (array_key_exists('gruposAssessor', $d)) {
+            $temAs = $perfil === 'assessor' || (bool) valor("SELECT 1 FROM usuario_perfis WHERE tenant_id = ? AND usuario_id = ? AND perfil = 'assessor'", [$tid, $id]);
+            $gs = [];
+            if ($temAs) foreach (array_unique(array_map('intval', (array) $d['gruposAssessor'])) as $g)
+                if ($g && valor("SELECT id FROM grupos WHERE id = ? AND tenant_id = ?", [$g, $tid])) $gs[] = $g;
+            q("DELETE FROM usuario_grupos WHERE tenant_id = ? AND usuario_id = ? AND perfil = 'assessor'", [$tid, $id]);
+            foreach ($gs as $g) q("INSERT INTO usuario_grupos (tenant_id, usuario_id, perfil, grupo_id) VALUES (?, ?, 'assessor', ?)", [$tid, $id, $g]);
         }
         /* CCB v2: Coordenação de Manutenção — grupos que atende (vazio = todas as casas). Só o administrador muda. */
         if (array_key_exists('gruposCoord', $d) && tem_perfil(eu(), 'admin')) {

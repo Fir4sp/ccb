@@ -63,8 +63,9 @@
      com endereço e "Abrir mapa" (Início do celular, tela de OS e o plano); formulário "Eu quero" (pedido de informações) na
      página de apresentação; solicitação de serviço pelo link (solicitar/, fora do service worker) vira tarefa para a equipe.
    - CCB v2.1.0: ccb21.js e ccb21b.js (anexos do chamado, Segurança do Trabalho, Secretaria, autocadastro).
+   - CCB v2.1.1: anexos já na abertura do chamado; departamento ADM; Assessor de grupo.
    - Ao subir versão nova, trocar VERSAO aqui também: o cache antigo é apagado. */
-const VERSAO = "2.1.0";
+const VERSAO = "2.1.1";
 const CACHE = "ccb-" + VERSAO;
 const APP = ["vendor", "base", "entrada", "crm", "os", "tarefas", "notificacoes", "limpeza", "casa", "ccb21", "ccb21b", "empresa", "boot", "pwa"]
   .map(n => "./app/" + n + ".js?v=" + VERSAO).concat(["./app/estilo.css?v=" + VERSAO, "./app/limpeza.css?v=" + VERSAO]);

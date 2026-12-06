@@ -8,13 +8,14 @@ if (!defined('KSAAS')) { http_response_code(403); exit; }
 /* funções que a pessoa pode declarar. automatico = libera sozinho se não houver conflito.
    vinculo: casa (função local), grupo (marca o grupo) ou nenhum. Administrador nunca aparece aqui. */
 const AUTOCAD_FUNCOES = [
-    ['perfil' => 'cliente',     'nome' => 'Casa de Oração (conta da casa)',   'depto' => 'Casa de Oração',        'vinculo' => 'casa',  'automatico' => true],
+    ['perfil' => 'cliente',     'nome' => 'Casa de Oração (conta da casa)',   'depto' => 'ADM',        'vinculo' => 'casa',  'automatico' => true],
     ['perfil' => 'tecnico',     'nome' => 'Manutenção local',                 'depto' => 'Manutenção',            'vinculo' => 'casa',  'automatico' => true],
-    ['perfil' => 'escrita',     'nome' => 'Escrita',                          'depto' => 'Casa de Oração',        'vinculo' => 'casa',  'automatico' => false],
+    ['perfil' => 'escrita',     'nome' => 'Escrita',                          'depto' => 'ADM',                   'vinculo' => 'casa',  'automatico' => false],
+    ['perfil' => 'assessor',    'nome' => 'Assessor de grupo',                'depto' => 'ADM',                   'vinculo' => 'grupo', 'automatico' => false],   /* v2.1.1: acesso a definir */
+    ['perfil' => 'procurador',  'nome' => 'Procurador',                       'depto' => 'ADM',                   'vinculo' => '',      'automatico' => false],
     ['perfil' => 'coord',       'nome' => 'Apoio da Manutenção',              'depto' => 'Manutenção',            'vinculo' => 'grupo', 'automatico' => false],
     ['perfil' => 'gestao',      'nome' => 'Gestão da Manutenção',             'depto' => 'Manutenção',            'vinculo' => '',      'automatico' => false],
     ['perfil' => 'sec_manut',   'nome' => 'Secretário da Manutenção',         'depto' => 'Manutenção',            'vinculo' => '',      'automatico' => false],
-    ['perfil' => 'procurador',  'nome' => 'Procurador',                       'depto' => 'Manutenção',            'vinculo' => '',      'automatico' => false],
     ['perfil' => 'seguranca',   'nome' => 'Segurança do Trabalho',            'depto' => 'Segurança do Trabalho', 'vinculo' => '',      'automatico' => false],
     ['perfil' => 'orientadora', 'nome' => 'Orientadora CNS',                  'depto' => 'CNS Limpeza',           'vinculo' => 'grupo', 'automatico' => false],
     ['perfil' => 'coord_cns',   'nome' => 'Coordenação CNS',                  'depto' => 'CNS Limpeza',           'vinculo' => '',      'automatico' => false],

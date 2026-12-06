@@ -181,6 +181,31 @@ const PDF = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 
   const cel = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 }); const pc = await cel.newPage(); await pc.goto(base + '/#/cadastro/' + cod); await pc.waitForTimeout(1200); await pc.screenshot({ path: `${S}/v21-14-autocadastro-celular.png`, fullPage: true });
   await ir(mlocal, 'chamados'); await mlocal.screenshot({ path: `${S}/v21-15-manutencao-local.png` });
 
+  console.log('v2.1.1: anexos na abertura e departamento ADM');
+  r = await anon.api('cadastro.dados', { codigo: cod }, 'cadastro.php');
+  ok('autocadastro: departamento ADM com Casa de Oração, Escrita, Assessor de grupo e Procurador', r.ok && ['cliente', 'escrita', 'assessor', 'procurador'].every(p => r.dados.funcoes.some(f => f.perfil === p && f.depto === 'ADM')) && !r.dados.funcoes.some(f => f.depto === 'Casa de Oração'), r);
+  ok('Procurador saiu da Manutenção', !r.dados.funcoes.some(f => f.perfil === 'procurador' && f.depto === 'Manutenção'));
+  r = await adm.api('usuarios.salvar', { nome: 'Abel Assessor', email: 'assessor@t.test', perfil: 'assessor', senha: 'Senha1234', gruposAssessor: [1] });
+  ok('cria Assessor de grupo ligado ao Grupo 8.1', r.ok, r);
+  r = await adm.api('usuarios.listar'); ok('lista mostra o grupo do Assessor', r.ok && (r.dados.find(u => u.email === 'assessor@t.test') || {}).gruposAssessor.indexOf(1) >= 0, r);
+  const fs = require('fs'); const tmpPng = S + '/anexo-teste.png'; fs.writeFileSync(tmpPng, Buffer.from(PNG, 'base64'));
+  const tmpPdf = S + '/orcamento-teste.pdf'; fs.writeFileSync(tmpPdf, Buffer.from(PDF, 'base64'));
+  await ir(vc, 'chamados'); await vc.click('text=Novo chamado'); await vc.waitForTimeout(1500);
+  await vc.locator('.painel input[placeholder*="Casa de Oração"]').fill('Jardim Ing'); await vc.waitForTimeout(600); await vc.locator('.painel button:has-text("Jardim Ingás")').first().click();
+  await vc.locator('.painel input[type=file][accept="image/*"]').nth(1).setInputFiles(tmpPng);
+  await vc.locator('.painel input[type=file][accept*=".pdf"]').setInputFiles(tmpPdf); await vc.waitForTimeout(600);
+  ok('novo chamado já mostra os arquivos escolhidos', await vc.locator('.painel >> text=orcamento-teste.pdf').count() > 0);
+  await vc.screenshot({ path: `${S}/v21-16-novo-chamado-anexos.png` });
+  await vc.click('.painel button:has-text("Abrir chamado")'); await vc.waitForTimeout(2500);
+  r = await cora.api('chamados.listar', {}); const novoCh = r.dados.itens[0];
+  r = await cora.api('chamados.anexo.listar', { chamadoId: novoCh.id }); ok('os arquivos subiram junto com o chamado novo', r.ok && r.dados.length === 2, r);
+  const vr = await pagina('rita@t.test'); await fechar(vr);
+  await vr.selectOption('.bloco select', { index: 1 }); await vr.locator('textarea').first().fill('Vazamento no banheiro dos irmãos');
+  await vr.locator('input[type=file][accept="image/*"]').nth(1).setInputFiles(tmpPng); await vr.waitForTimeout(500);
+  await vr.click('button:has-text("Enviar pedido")'); await vr.waitForTimeout(2500);
+  r = await rita.api('chamados.casa.resumo', {}); const chCasa = r.dados.chamados[0];
+  r = await rita.api('chamados.anexo.listar', { chamadoId: chCasa.id }); ok('pedido da casa já vai com a foto', r.ok && r.dados.length === 1 && chCasa.descricao.indexOf('Vazamento') === 0, r);
+
   console.log('ERROS JS:', JSON.stringify(erros));
   ok('nenhum erro de JavaScript nas telas', erros.length === 0, erros);
   console.log(falhas ? `${falhas} DE ${total} FALHARAM` : `TODOS OS ${total} PASSARAM`);

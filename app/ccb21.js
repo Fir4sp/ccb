@@ -62,4 +62,38 @@
   }
 
   K.AnexosChamado = AnexosChamado;
+
+  /* CCB v2.1.1: fotos e arquivos escolhidos ANTES de o chamado existir — sobem logo depois de criado */
+  function AnexosPendentes({ lista, setLista }) {
+    async function escolher(e, categoria) {
+      const arqs = Array.from(e.target.files || []); e.target.value = "";
+      const novos = [];
+      for (const a of arqs) {
+        let arq = a;
+        try { if (categoria === "foto" && K.OS && K.OS.comprimir && /^image\//.test(a.type)) arq = await K.OS.comprimir(a); } catch (x) { /* manda o original */ }
+        novos.push({ arquivo: arq, nome: a.name, categoria, url: /^image\//.test(arq.type) ? URL.createObjectURL(arq) : null });
+      }
+      setLista(l => l.concat(novos));
+    }
+    const tirar = i => setLista(l => l.filter((_, j) => j !== i));
+    const botao = (rot, cat, accept, extra) => h("label", { className: "bt bt-p" }, rot,
+      h("input", Object.assign({ type: "file", accept, onChange: e => escolher(e, cat), style: { display: "none" } }, extra || {})));
+    return h("div", { className: "ch-anexos" },
+      h("div", { className: "secao-titulo os-secao" }, h("span", null, "Fotos e arquivos (" + lista.length + ")"),
+        h("span", { className: "os-foto-bts" }, botao("📷 Câmera", "foto", "image/*", { capture: "environment" }), botao("🖼 Fotos", "foto", "image/*", { multiple: true }),
+          botao("📎 Orçamento / arquivo", "orcamento", ".pdf,.doc,.docx,.xls,.xlsx,.odt,image/*", { multiple: true }))),
+      lista.length ? h("div", { className: "casa-lista" }, lista.map((x, i) => h("div", { key: i, className: "casa-item" },
+          h("div", { style: { display: "flex", gap: 8, alignItems: "center" } }, x.url ? h("img", { src: x.url, alt: "", style: { width: 44, height: 44, objectFit: "cover", borderRadius: 6 } }) : null,
+            h("div", null, h("b", null, x.nome), h("div", { className: "cel-sub" }, x.categoria === "foto" ? "Foto do problema" : "Orçamento / documento"))),
+          h("button", { type: "button", className: "bt bt-leve bt-p bt-perigo", onClick: () => tirar(i) }, "Tirar"))))
+        : h("p", { className: "cel-sub" }, "Opcional: fotos do problema e orçamentos. Sobem junto quando o chamado for criado."));
+  }
+  async function enviarPendentes(chamadoId, lista) {
+    let falhas = 0;
+    for (const x of lista) { try { await K.enviarArquivo("chamados.anexo.enviar", x.arquivo, { chamadoId, categoria: x.categoria }); } catch (e) { falhas++; } }
+    if (falhas) K.avisar(falhas + " arquivo(s) não subiram. Abra o chamado e anexe de novo.", true);
+    return falhas;
+  }
+  K.AnexosPendentes = AnexosPendentes;
+  K.enviarPendentes = enviarPendentes;
 })();
