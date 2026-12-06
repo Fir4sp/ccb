@@ -64,6 +64,12 @@ let falhas = 0, total = 0; const ok = (n, c, info) => { total++; if (c) console.
   if (agua.foto_url) { const st = await admin.evaluate(async u => (await fetch(u, { credentials: 'same-origin' })).status, agua.foto_url); ok('foto do produto abre', st === 200, st); }
   r = await admin.api('cns.rest', { metodo: 'GET', caminho: '/estoque/locais' });
   ok('DML criado para as casas novas', r.ok && JSON.stringify(r.dados).includes('Vila Nova Teste'), r);
+  console.log('v2.1: complemento das casas (ministério e foto da v1)');
+  r = await admin.api('importar.complementar', {}); ok('simulação do complemento', r.ok && !r.dados.gravado && r.dados.numeros.ministerio === 1 && r.dados.numeros.fotos === 1, r);
+  r = await admin.api('importar.complementar', { gravar: true }); ok('complemento gravado', r.ok && r.dados.gravado, r);
+  r = await admin.api('clientes.listar', { busca: 'Vila Nova Teste' }); const vn = (r.dados.itens || [])[0] || {};
+  ok('casa recebeu o ministério e a foto da v1', vn.ministerio && vn.ministerio[0] && vn.ministerio[0].nome === 'Irmão Fictício' && vn.fotoId, vn);
+  r = await admin.api('importar.complementar', { gravar: true }); ok('rodar de novo não duplica (só preenche o vazio)', r.ok && r.dados.numeros.ministerio === 0 && r.dados.numeros.fotos === 0, r);
   console.log('Tela');
   await admin.goto(base + '/#/config'); await admin.waitForTimeout(1200);
   await admin.getByRole('tab', { name: 'Importar da v1' }).click(); await admin.waitForTimeout(800);

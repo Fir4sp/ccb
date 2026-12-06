@@ -83,7 +83,7 @@ function tirar_dos_kits($materialId, $tid) {
 return [
 
     'tudo' => function ($d) {
-        exigir_perfil('admin', 'coord');
+        exigir_perfil('admin', 'coord', 'tecnico', 'escrita');   /* CCB v2.1: a Manutenção local lança materiais */
         return catalogo_completo(tenant());
     },
 

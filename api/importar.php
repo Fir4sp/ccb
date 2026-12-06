@@ -78,7 +78,7 @@ function imp_ler() {
 }
 
 /* copia a foto da v1 para a pasta da v2; devolve o id do anexo ou null */
-function imp_foto($a, $tid, $prodId, $uid, $gravar) {
+function imp_foto($a, $tid, $prodId, $uid, $gravar, $donoTipo = 'cns_produto') {
     $dirV1 = imp_cfg()['arquivos'] ?? null;
     if (!$dirV1 || !$a) return null;
     $orig = rtrim($dirV1, '/') . '/' . ltrim((string) $a['caminho'], '/');
@@ -91,8 +91,8 @@ function imp_foto($a, $tid, $prodId, $uid, $gravar) {
     if (!is_dir($dir) && !@mkdir($dir, 0750, true) && !is_dir($dir)) return null;
     if (!@copy($orig, ARQUIVOS_DIR . '/' . $rel)) return null;
     $tam = @getimagesize(ARQUIVOS_DIR . '/' . $rel) ?: [null, null];
-    q("INSERT INTO anexos (tenant_id, dono_tipo, dono_id, categoria, nome_original, caminho, mime, tamanho, largura, altura, criado_por) VALUES (?, 'cns_produto', ?, 'foto', ?, ?, ?, ?, ?, ?, ?)",
-      [$tid, $prodId, $a['nome_original'], $rel, $a['mime'] ?: 'image/jpeg', (int) filesize(ARQUIVOS_DIR . '/' . $rel), $tam[0], $tam[1], $uid]);
+    q("INSERT INTO anexos (tenant_id, dono_tipo, dono_id, categoria, nome_original, caminho, mime, tamanho, largura, altura, criado_por) VALUES (?, ?, ?, 'foto', ?, ?, ?, ?, ?, ?, ?)",
+      [$tid, $donoTipo, $prodId, $a['nome_original'], $rel, $a['mime'] ?: 'image/jpeg', (int) filesize(ARQUIVOS_DIR . '/' . $rel), $tam[0], $tam[1], $uid]);
     return (int) db()->lastInsertId();
 }
 
@@ -210,6 +210,34 @@ function imp_executar($gravar) {
     return ['gravado' => $gravar, 'numeros' => $n, 'porPerfil' => $porPerfil, 'avisos' => array_slice($avisos, 0, 200)];
 }
 
+/* CCB v2.1 — complemento das casas: traz da v1 o ministério (casas_ministerio) e a foto de capa (anexos 'casa' / 'foto_casa')
+   das casas que já foram importadas (mesmo código). Só preenche o que está vazio na v2; nada é apagado. */
+function imp_complementar($gravar) {
+    $u = eu(); $tid = (int) $u['tenant_id']; $uid = (int) $u['id'];
+    $t = (int) imp_ler()['tenant'];
+    $casasV1 = imp_l("SELECT id, codigo, nome, horarios_culto FROM casas_oracao WHERE tenant_id = ?", [$t]);
+    $minV1 = []; try { foreach (imp_l("SELECT casa_id, cargo, nome, telefone FROM casas_ministerio WHERE tenant_id = ? ORDER BY casa_id, ordem, id", [$t]) as $m) $minV1[(int) $m['casa_id']][] = ['cargo' => $m['cargo'], 'nome' => $m['nome'], 'telefone' => (string) $m['telefone']]; } catch (Throwable $e) {}
+    $fotoV1 = []; try { foreach (imp_l("SELECT id, dono_id, caminho, mime, nome_original FROM anexos WHERE tenant_id = ? AND dono_tipo = 'casa' AND categoria = 'foto_casa' AND excluido_em IS NULL ORDER BY capa DESC, ordem, id", [$t]) as $a) if (!isset($fotoV1[(int) $a['dono_id']])) $fotoV1[(int) $a['dono_id']] = $a; } catch (Throwable $e) {}
+    $n = ['casas' => 0, 'ministerio' => 0, 'fotos' => 0, 'fotosFaltando' => 0, 'semPar' => 0];
+    db()->beginTransaction();
+    try {
+        foreach ($casasV1 as $c) {
+            $v2 = $c['codigo'] !== '' ? linha("SELECT id, ministerio, foto_anexo_id FROM clientes WHERE tenant_id = ? AND codigo = ? AND excluido_em IS NULL", [$tid, $c['codigo']]) : null;
+            if (!$v2) { $n['semPar']++; continue; }
+            $n['casas']++;
+            $min = $minV1[(int) $c['id']] ?? [];
+            if ($min && !$v2['ministerio']) { q("UPDATE clientes SET ministerio = ? WHERE id = ?", [json_encode($min, JSON_UNESCAPED_UNICODE), (int) $v2['id']]); $n['ministerio']++; }
+            if (!empty($fotoV1[(int) $c['id']]) && !$v2['foto_anexo_id']) {
+                $aid = imp_foto($fotoV1[(int) $c['id']], $tid, (int) $v2['id'], $uid, $gravar, 'cliente');
+                if ($aid === null) $n['fotosFaltando']++;
+                else { $n['fotos']++; if ($aid > 0) q("UPDATE clientes SET foto_anexo_id = ? WHERE id = ?", [$aid, (int) $v2['id']]); }
+            }
+        }
+        if ($gravar) { db()->commit(); auditar('importacao_v1_casas', 'clientes', 0, json_encode($n)); } else db()->rollBack();
+    } catch (Throwable $e) { if (db()->inTransaction()) db()->rollBack(); throw $e; }
+    return ['gravado' => $gravar, 'numeros' => $n];
+}
+
 function imp_feito($tid) {
     $v = valor("SELECT valor FROM config WHERE tenant_id = ? AND chave = 'importacao_v1'", [$tid]);
     return $v ? json_decode((string) $v, true) : null;
@@ -224,6 +252,11 @@ return [
         exigir_perfil('admin');
         if (imp_feito(tenant())) erro('A importação da v1 já foi feita.');
         return imp_executar(false);
+    },
+    /* CCB v2.1: ministério e foto das casas que já vieram da v1 — {gravar?: true} */
+    'complementar' => function ($d) {
+        exigir_perfil('admin');
+        return imp_complementar(!empty($d['gravar']));
     },
     'gravar' => function ($d) {
         exigir_perfil('admin');

@@ -61,7 +61,7 @@ let falhas = 0, total = 0; const ok = (n, c, info) => { total++; if (c) console.
   await admin.goto(base + '/#/usuarios'); await admin.waitForTimeout(1200);
   await admin.locator('tr', { hasText: 'Caio Coordenação 8.2' }).getByRole('button', { name: 'Editar' }).click(); await admin.waitForTimeout(800);
   await admin.screenshot({ path: `${S}/g2-usuario-caio.png`, fullPage: true });
-  ok('cadastro mostra "Grupos que coordena"', await admin.locator('text=Grupos que coordena').count() > 0);
+  ok('cadastro mostra "Grupos do Apoio" (v2.1)', await admin.locator('text=Grupos do Apoio').count() > 0);
   console.log('ERROS JS:', JSON.stringify(erros));
   console.log(falhas ? `${falhas} DE ${total} FALHARAM` : `TODOS OS ${total} PASSARAM`);
   await b.close(); process.exit(falhas ? 1 : 0);

@@ -62,10 +62,11 @@
    - v1.39.0: cartão de crédito avisa quando falta o SQL (antes descartava limite e dias em silêncio); PMOC do mês do técnico
      com endereço e "Abrir mapa" (Início do celular, tela de OS e o plano); formulário "Eu quero" (pedido de informações) na
      página de apresentação; solicitação de serviço pelo link (solicitar/, fora do service worker) vira tarefa para a equipe.
+   - CCB v2.1.0: ccb21.js e ccb21b.js (anexos do chamado, Segurança do Trabalho, Secretaria, autocadastro).
    - Ao subir versão nova, trocar VERSAO aqui também: o cache antigo é apagado. */
-const VERSAO = "2.0.0";
+const VERSAO = "2.1.0";
 const CACHE = "ccb-" + VERSAO;
-const APP = ["vendor", "base", "entrada", "crm", "os", "tarefas", "notificacoes", "limpeza", "casa", "empresa", "boot", "pwa"]
+const APP = ["vendor", "base", "entrada", "crm", "os", "tarefas", "notificacoes", "limpeza", "casa", "ccb21", "ccb21b", "empresa", "boot", "pwa"]
   .map(n => "./app/" + n + ".js?v=" + VERSAO).concat(["./app/estilo.css?v=" + VERSAO, "./app/limpeza.css?v=" + VERSAO]);
 
 self.addEventListener("install", e => {

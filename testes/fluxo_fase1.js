@@ -19,10 +19,12 @@ let falhas = 0, total = 0; const ok = (n, c, info) => { total++; if (c) console.
   r = await adm.api('clientes.salvar', { nome: 'Jardim Ingás', codigo: 'CO-01', grupoId: g.id, contato: 'Irmão João', endereco: 'Rua A, 10' }); ok('cadastra Casa de Oração com código e grupo (sem origem)', r.ok && r.dados.grupoNome === 'Grupo 8.1' && r.dados.codigo === 'CO-01', r); const casa = r.dados;
   r = await adm.api('clientes.salvar', { nome: 'Outra', codigo: 'CO-01' }); ok('código repetido é recusado', !r.ok && /código/.test(r.erro), r);
   r = await gil.api('clientes.listar', {}); ok('Gestão consulta as casas', r.ok && r.dados.itens.length === 1, r);
-  r = await gil.api('clientes.salvar', { nome: 'X' }); ok('Gestão não altera casas', !r.ok, r);
+  r = await paulo.api('clientes.salvar', { nome: 'X' }); ok('Procurador não altera casas (v2.1: a Gestão tem acesso total)', !r.ok, r);
+  r = await gil.api('clientes.listar', {}); ok('v2.1: Gestão da Manutenção vê todas as casas', r.ok, r);
 
   console.log('Chamado R$ 300 (Hidráulica) — Coordenação aprova');
-  const orc = v => ({ servicos: [{ nome: 'Troca de sifão', qtd: 1, unit: v }], materiais: [{ nome: 'Sifão', qtd: 1, unit: 0, un: 'un' }], maquinas: [], imposto: { on: false, pct: 0 }, rt: { on: false, pct: 0 }, desconto: { tipo: 'valor', valor: 0 }, pagamentos: [], markup: 0 });
+  /* v2.1: o valor do chamado (e da alçada) é o valor estimado de materiais; o serviço não entra */
+  const orc = v => ({ servicos: [{ nome: 'Troca de sifão', qtd: 1, unit: 999 }], materiais: [{ nome: 'Sifão', qtd: 1, unit: v, un: 'un' }], maquinas: [], imposto: { on: false, pct: 0 }, rt: { on: false, pct: 0 }, desconto: { tipo: 'valor', valor: 0 }, pagamentos: [], markup: 0 });
   r = await cora.api('chamados.salvar', { clienteId: casa.id, tipoServico: 'Hidráulica e esgoto', necessidade: 'Vazamento na pia', status: 'Aprovado', orcamento: orc(300) });
   ok('chamado novo não nasce aprovado', !r.ok && /aprovado/i.test(r.erro), r);
   r = await cora.api('chamados.salvar', { clienteId: casa.id, tipoServico: 'Hidráulica e esgoto', necessidade: 'Vazamento na pia', status: 'Aguardando aprovação', orcamento: orc(300) });

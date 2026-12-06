@@ -19,9 +19,10 @@
   function telas() { return Object.assign({}, TELAS_BASE, K.modulos || {}); }
   const GRUPOS = [
     ["Casa de Oração", ["casa"], []],   /* CCB v2 — fase 3: área da casa */
-    ["Manutenção",  ["chamados", "clientes", "catalogo"], []],   /* CCB v2 */
-    ["Operacional", ["os", "tarefas"], []],
-    ["CNS Limpeza", ["limpeza", "visitas"], []],   /* CCB v2 — fases 2 e 3 */
+    ["Manutenção",  ["chamados", "os", "tarefas", "clientes", "catalogo", "epi"], []],   /* CCB v2.1: as OS ficam dentro da Manutenção; EPI também daqui */
+    ["CNS Limpeza", ["limpeza", "visitas", "epi"], []],   /* CCB v2 — fases 2 e 3 · v2.1: EPI */
+    ["Segurança do Trabalho", ["seguranca"], []],   /* CCB v2.1 */
+    ["Secretaria", ["secretaria"], []],             /* CCB v2.1 */
   ];
 
   /* v1.19.0: tela de um módulo desligado para a empresa não aparece (Console › Módulos) */
@@ -38,6 +39,10 @@
     const t = (location.hash || "").replace(/^#\/?/, "").split(/[/?]/)[0];   /* CCB v2: #/limpeza/pedidos/5 → tela "limpeza" (o módulo cuida do resto) */
     if (podeVer(t, sessao)) return t;
     if (sessao.usuario.perfil === "cliente") return podeVer("casa", sessao) ? "casa" : "limpeza";   // CCB v2: a Casa de Oração abre na área dela
+    /* CCB v2.1: Escrita abre na área da casa; Segurança no módulo dela; Secretaria do Setor na Secretaria */
+    if (K.temPerfil(sessao, "escrita") && !K.temPerfil(sessao, "admin", "coord", "tecnico") && podeVer("casa", sessao)) return "casa";
+    if (K.temPerfil(sessao, "seguranca") && !K.temPerfil(sessao, "admin", "coord") && podeVer("seguranca", sessao)) return "seguranca";
+    if (K.temPerfil(sessao, "sec_setor") && !K.temPerfil(sessao, "admin", "coord", "tecnico", "orientadora", "coord_cns", "compras", "seguranca", "procurador")) return "secretaria";
     if (K.temPerfil(sessao, "orientadora", "coord_cns", "compras") && !K.temPerfil(sessao, "admin", "coord", "tecnico") && podeVer("limpeza", sessao)) return "limpeza";
     if (sessao.usuario.perfil === "financeiro" && podeVer("financeiro", sessao)) return "financeiro";   // v1.22.0
     return K.soTecnico(sessao) && podeVer("os", sessao) ? "os" : "inicio";   // técnico abre direto nas OS dele
@@ -161,6 +166,7 @@
       trocandoFoto ? h(FormFoto, { u, aoFechar: () => setTrocandoFoto(false),
         aoMudar: fotoId => setSessao(Object.assign({}, sessao, { usuario: Object.assign({}, sessao.usuario, { fotoId }) })) }) : null,
       abrirAlvo,
+      K.DestaquesAbertura ? h(K.DestaquesAbertura) : null,   /* CCB v2.1: agenda da Secretaria toda vez que o sistema abre */
       K.Assistente && K.Assistente.disponivel(sessao) && tela !== "assistente" ? h(K.Assistente.Botao, { sessao, ir }) : null);   /* v1.20.0 · v1.21.0: abre a tela do Assistente */
   }
 
@@ -252,6 +258,8 @@
     if (podeVer("casa")) bt("casa", "empresas", "Minha casa", tela === "casa", () => ir("casa"));
     if (podeVer("limpeza") && bts.length < 3) bt("lp", "limpeza", "Limpeza", tela === "limpeza", () => ir("limpeza"));
     if (podeVer("visitas") && bts.length < 3) bt("vi", "os", "Visitas", tela === "visitas", () => ir("visitas"));
+    if (podeVer("seguranca") && bts.length < 3) bt("sg", "chave", "Segurança", tela === "seguranca", () => ir("seguranca"));   /* CCB v2.1 */
+    if (bts.length < 4) bt("sec", "calendario", "Agenda", tela === "secretaria", () => ir("secretaria"));
     bt("mais", "pontos", "Mais", false, aoMais);
     return h("nav", { className: "barra-baixo", "aria-label": "Atalhos" }, bts);
   }
@@ -500,17 +508,21 @@
   /* ---------------- usuários ---------------- */
 
   /* CCB v2: perfis do Sistema CCB (Financeiro e Comercial do SGClim não são usados) */
-  const PERFIS_EDITAVEIS = ["admin", "coord", "gestao", "procurador", "seguranca", "tecnico", "orientadora", "coord_cns", "compras", "cliente"];
-  const PERFIS_EXTRAS = ["admin", "coord", "gestao", "procurador", "seguranca", "tecnico", "orientadora", "coord_cns", "compras"];
+  const PERFIS_EDITAVEIS = ["admin", "gestao", "sec_manut", "coord", "procurador", "tecnico", "coord_cns", "orientadora", "compras", "seguranca", "sec_setor", "cliente", "escrita"];   /* CCB v2.1 */
+  const PERFIS_EXTRAS = PERFIS_EDITAVEIS.filter(p => p !== "cliente");
+  const PERFIS_LOCAIS = ["cliente", "tecnico", "escrita"];   /* presos a uma Casa de Oração */
   const DESCR_PERFIL = {
     admin: "Acesso total, inclusive valores, usuários e configurações.",
     financeiro: "Financeiro completo (contas, pagar e receber, fluxo, DRE, conciliação, notas). Consulta o CRM com valores, sem alterar.",
     comercial: "CRM completo com valores: clientes, chamados, orçamentos, propostas, contratos e catálogo. Emite notas fiscais.",
-    coord: "Coordenação de Manutenção: abre chamados, faz o orçamento, aprova até a alçada dela e opera as OS.",
-    gestao: "Gestão de Manutenção: consulta os chamados e aprova os de valor acima da Coordenação.",
+    coord: "Apoio: acesso total no seu grupo (8.1, 8.2…) — chamados, OS e casas; aprova até a alçada dele.",
+    gestao: "Gestão da Manutenção: acesso total a todas as casas e grupos; aprova os de valor acima do Apoio.",
+    sec_manut: "Secretário da Manutenção: acesso total aos chamados e OS de todas as casas e grupos (não aprova valor).",
+    escrita: "Escrita: vê tudo da própria Casa de Oração — chamados, OS, visitas, pedidos de limpeza e certificados.",
+    sec_setor: "Secretaria do Setor: publica eventos, reuniões e documentos (todos veem).",
     procurador: "Aprova os chamados acima da alçada da Gestão.",
     seguranca: "Segurança do Trabalho: dá o parecer nos tipos de serviço marcados (elétrica, telhado, incêndio…).",
-    tecnico: "Vê só as próprias OS e tarefas, pelo celular.",
+    tecnico: "Manutenção local: abre, altera e encerra os chamados da própria casa e executa as OS dela. Depois que o chamado sai para o Apoio/Gestão, só acompanha.",
     orientadora: "Orientadora CNS: faz o pedido de limpeza, a 1ª análise e a contagem do DML das casas dos grupos dela.",
     coord_cns: "Coordenação CNS: abre os pedidos de limpeza, faz a análise final, consolida, libera a compra e entrega.",
     compras: "Compras: recebe a lista de compra do CNS Limpeza e registra a compra.",
@@ -545,7 +557,8 @@
         h("p", null, "Traz do sistema antigo: grupos, Casas de Oração, usuários (com a mesma senha e os perfis convertidos) e o catálogo de limpeza. Chamados e pedidos de teste não vêm.")),
       h("div", { className: "bloco-corpo" },
         h(Aviso, null, erro),
-        est.feito ? h(Aviso, { tipo: "ok" }, "Importação feita em " + K.dataHora(est.feito.em) + ". Apague os dados V1_ do config.php do servidor.")
+        est.feito ? h(React.Fragment, null, h(Aviso, { tipo: "ok" }, "Importação feita em " + K.dataHora(est.feito.em) + ". Apague os dados V1_ do config.php do servidor."),
+          est.configurado ? h(ComplementoCasasV1) : null)
         : !est.configurado ? h(Aviso, { tipo: "info" }, "Para importar, o Dev Xclim coloca os dados do banco da v1 no config.php do servidor (nunca aqui na tela).")
         : h("div", { style: { display: "flex", gap: 8, flexWrap: "wrap" } },
             h("button", { className: "bt", disabled: ocupado, onClick: () => rodar("importar.simular") }, ocupado ? "Aguarde…" : "1. Simular (não grava nada)"),
@@ -556,6 +569,24 @@
             Object.keys(NOMES).filter(k => res.numeros[k]).map(k => h("tr", { key: k }, h("td", null, NOMES[k]), h("td", { style: { textAlign: "right" } }, h("b", null, res.numeros[k])))),
             Object.keys(res.porPerfil).map(p => h("tr", { key: "p" + p }, h("td", null, "  perfil " + (K.PERFIS[p] || p)), h("td", { style: { textAlign: "right" } }, res.porPerfil[p]))))),
           res.avisos.length ? h("div", { style: { marginTop: 10 } }, h("b", null, "Avisos"), h("ul", null, res.avisos.map((a, i) => h("li", { key: i }, a)))) : null) : null));
+  }
+
+  /* CCB v2.1: ministério e foto das casas que já vieram da v1 (só preenche o que está vazio) */
+  function ComplementoCasasV1() {
+    const [res, setRes] = useState(null); const [erro, setErro] = useState(""); const [ocupado, setOcupado] = useState(false);
+    async function rodar(gravar) {
+      setErro(""); setOcupado(true);
+      try { const r = await api("importar.complementar", { gravar }); setRes(r); if (r.gravado) K.avisar("Ministério e fotos das casas trazidos da v1."); } catch (x) { setErro(x.message); }
+      setOcupado(false);
+    }
+    const N = { casas: "Casas encontradas (mesmo código)", ministerio: "Casas que recebem o ministério", fotos: "Casas que recebem a foto", fotosFaltando: "Fotos não encontradas na pasta da v1", semPar: "Casas da v1 sem par na v2" };
+    return h("div", { style: { marginTop: 12 } },
+      h("b", null, "Complemento das casas (v2.1)"), h("p", { className: "cel-sub" }, "Traz da v1 o ministério e a foto das casas já importadas. Só preenche o que estiver vazio aqui; nada é apagado."),
+      h(Aviso, null, erro),
+      h("div", { style: { display: "flex", gap: 8, flexWrap: "wrap" } },
+        h("button", { className: "bt", disabled: ocupado, onClick: () => rodar(false) }, ocupado ? "Aguarde…" : "1. Simular"),
+        h("button", { className: "bt bt-marca", disabled: ocupado || !res || res.gravado, onClick: () => rodar(true) }, "2. Trazer de verdade")),
+      res ? h("table", { className: "tabela", style: { marginTop: 8 } }, h("tbody", null, Object.keys(N).map(k => h("tr", { key: k }, h("td", null, N[k]), h("td", { style: { textAlign: "right" } }, h("b", null, res.numeros[k] || 0)))))) : null);
   }
 
   function CfgChamados({ d, recarregar }) {
@@ -572,7 +603,7 @@
       if (!out.length) return setErro("Deixe ao menos um tipo de serviço.");
       const a = { coord: num(alc.coord), gestao: num(alc.gestao) };
       if (!(a.coord >= 0) || !(a.gestao >= 0)) return setErro("Informe as alçadas em reais.");
-      if (a.gestao < a.coord) return setErro("A alçada da Gestão não pode ser menor que a da Coordenação.");
+      if (a.gestao < a.coord) return setErro("A alçada da Gestão não pode ser menor que a do Apoio.");
       setEnviando(true);
       try { await api("config.salvar", { valores: { tipos_servico: out, alcadas: a } }); K.avisar("Configurações dos chamados salvas."); recarregar(); }
       catch (x) { setErro(x.message); }
@@ -585,7 +616,7 @@
         h(Aviso, null, erro),
         h("div", { className: "secao-titulo" }, "Alçadas de aprovação"),
         h("div", { className: "linha-campos" },
-          h(Campo, { rotulo: "Coordenação aprova até (R$)" }, h(Texto, { valor: alc.coord, aoMudar: v => setAlc(Object.assign({}, alc, { coord: v })), inputMode: "decimal" })),
+          h(Campo, { rotulo: "Apoio aprova até (R$)" }, h(Texto, { valor: alc.coord, aoMudar: v => setAlc(Object.assign({}, alc, { coord: v })), inputMode: "decimal" })),
           h(Campo, { rotulo: "Gestão aprova até (R$)", dica: "Acima disso, o Procurador." }, h(Texto, { valor: alc.gestao, aoMudar: v => setAlc(Object.assign({}, alc, { gestao: v })), inputMode: "decimal" }))),
         h("div", { className: "secao-titulo" }, "Tipos de serviço"),
         h("div", { className: "tabela-caixa" }, h("table", { className: "tabela" },
@@ -601,7 +632,7 @@
   function Usuarios({ sessao, setSessao }) {
     const [lista, recarregar] = K.useDados("usuarios.listar");
     const [busca, setBusca] = useState("");
-    const [aba, setAba] = useState("equipe");   /* v1.35.2: equipe da empresa · usuários dos clientes */
+    const [depto, setDepto] = useState("");   /* CCB v2.1: uma lista só, filtrada por departamento */
     const [editando, setEditando] = useState(null);
     const [senhaDe, setSenhaDe] = useState(null);
     const ehAdmin = K.temPerfil(sessao, "admin");
@@ -615,36 +646,36 @@
 
     const t = busca.trim().toLowerCase();
     const todos = lista.dados || [];
-    const doCli = u => u.perfil === "cliente";
-    const nEquipe = todos.filter(u => !doCli(u)).length, nCli = todos.filter(doCli).length;
-    const itens = todos.filter(u => (aba === "clientes") === doCli(u))
-      .filter(u => !t || (u.nome + " " + u.email + " " + (u.cargo || "") + " " + (u.clienteNome || "")).toLowerCase().includes(t));
-    const cli = aba === "clientes";
+    const deptos = K.DEPARTAMENTOS.map(d => d.nome).filter(n => todos.some(u => K.departamentoDe(u.perfil) === n));
+    const itens = todos.filter(u => !depto || K.departamentoDe(u.perfil) === depto)
+      .filter(u => !t || (u.nome + " " + u.email + " " + (u.cargo || "") + " " + (u.clienteNome || "") + " " + (K.PERFIS[u.perfil] || "")).toLowerCase().includes(t));
     /* a própria foto trocada aqui também aparece no topo na hora */
     const aoMudarFoto = (id, fotoId) => { if (id === sessao.usuario.id && setSessao) setSessao(Object.assign({}, sessao, { usuario: Object.assign({}, sessao.usuario, { fotoId }) })); recarregar(); };
 
     return h("div", null,
-      h("div", { className: "tf-seg us-abas", role: "tablist" },
-        h("button", { type: "button", role: "tab", className: "seg" + (!cli ? " on" : ""), "aria-selected": !cli, onClick: () => setAba("equipe") }, "Equipe da empresa", h("span", { className: "us-n" }, nEquipe)),
-        h("button", { type: "button", role: "tab", className: "seg" + (cli ? " on" : ""), "aria-selected": cli, onClick: () => setAba("clientes") }, "Usuários dos clientes", h("span", { className: "us-n" }, nCli))),
+      ehAdmin && K.PedidosAcesso ? h(K.PedidosAcesso, { sessao, aoMudar: recarregar }) : null,
       h("div", { className: "barra" },
-        h("input", { className: "entrada-texto busca", placeholder: cli ? "Buscar por nome, e-mail ou unidade" : "Buscar por nome, e-mail ou cargo", value: busca, onChange: e => setBusca(e.target.value), "aria-label": "Buscar usuários" }),
+        h("input", { className: "entrada-texto busca", placeholder: "Buscar por nome, e-mail, função ou Casa de Oração", value: busca, onChange: e => setBusca(e.target.value), "aria-label": "Buscar usuários" }),
+        h("select", { className: "entrada-texto", style: { maxWidth: 240 }, value: depto, onChange: e => setDepto(e.target.value), "aria-label": "Departamento" },
+          h("option", { value: "" }, "Todos os departamentos (" + todos.length + ")"),
+          deptos.map(n => h("option", { key: n, value: n }, n + " (" + todos.filter(u => K.departamentoDe(u.perfil) === n).length + ")"))),
         h("div", { style: { flex: 1 } }),
-        ehAdmin ? h("button", { className: "bt bt-marca", onClick: () => setEditando(cli ? { perfil: "cliente" } : {}) }, cli ? "Novo usuário do cliente" : "Novo usuário da equipe") : null),
-      cli ? h("p", { className: "cel-sub", style: { margin: "-6px 0 12px" } }, "Pessoas dos clientes que entram na Área do cliente: veem só as unidades delas — máquinas, serviços, pendências e relatórios. Nunca veem valores.") : null,
+        ehAdmin ? h("button", { className: "bt bt-marca", onClick: () => setEditando({}) }, "Novo usuário") : null),
       h("div", { className: "bloco" },
         lista.carregando ? h("div", { className: "vazio" }, "Carregando…")
         : lista.erro ? h("div", { className: "vazio" }, h(Aviso, null, lista.erro), h("button", { className: "bt", onClick: recarregar }, "Tentar de novo"))
-        : !itens.length ? h("div", { className: "vazio" }, h("strong", null, t ? "Ninguém encontrado." : cli ? "Nenhum usuário de cliente ainda." : "Nenhum usuário ainda."), t ? "Confira a busca." : cli ? "Cadastre quem do cliente vai acompanhar pela Área do cliente." : "Cadastre a equipe para começar.")
+        : !itens.length ? h("div", { className: "vazio" }, h("strong", null, t || depto ? "Ninguém encontrado." : "Nenhum usuário ainda."), t || depto ? "Confira a busca e o departamento." : "Cadastre as pessoas para começar.")
         : h("div", { className: "tabela-caixa" }, h("table", { className: "tabela" },
-            h("thead", null, h("tr", null, h("th", null, "Nome"), h("th", null, cli ? "Unidades" : "Perfil"), h("th", null, "Situação"), h("th", null, "Último acesso"), ehAdmin ? h("th", { className: "acoes" }) : null)),
+            h("thead", null, h("tr", null, h("th", null, "Nome"), h("th", null, "Função"), h("th", null, "Casa de Oração / grupos"), h("th", null, "Situação"), h("th", null, "Último acesso"), ehAdmin ? h("th", { className: "acoes" }) : null)),
             h("tbody", null, itens.map(u => h("tr", { key: u.id },
               h("td", null, h("div", { className: "us-pessoa" }, h(K.Avatar, { usuario: u, tam: 38 }),
                 h("div", null, h("div", { className: "cel-titulo" }, u.nome, u.id === sessao.usuario.id ? h("span", { className: "cel-sub" }, "  (você)") : null), h("div", { className: "cel-sub" }, u.email + (u.cargo ? " · " + u.cargo : ""))))),
-              cli ? h("td", null, h("div", null, u.clienteNome || "Sem unidade"), u.unidades && u.unidades.length ? h("div", { className: "cel-sub" }, "+ " + u.unidades.length + " unidade(s): " + u.unidades.map(x => x.nome).join(", ")) : null)
-              : h("td", null, K.PERFIS[u.perfil],
-                (u.extras || []).length ? h("div", { className: "cel-sub" }, "+ " + u.extras.map(x => K.PERFIS[x.perfil] + (x.validoAte ? (x.vencido ? " (vencido)" : " até " + x.validoAte.split("-").reverse().join("/")) : "")).join(", ")) : null,
-                null),
+              h("td", null, K.PERFIS[u.perfil] || u.perfil, h("div", { className: "cel-sub" }, K.departamentoDe(u.perfil)),
+                (u.extras || []).filter(x => x.perfil !== u.perfil).length ? h("div", { className: "cel-sub" }, "+ " + u.extras.filter(x => x.perfil !== u.perfil).map(x => K.PERFIS[x.perfil] + (x.validoAte ? (x.vencido ? " (vencido)" : " até " + x.validoAte.split("-").reverse().join("/")) : "")).join(", ")) : null),
+              h("td", null, u.clienteNome ? h("div", null, u.clienteNome) : null,
+                u.unidades && u.unidades.length ? h("div", { className: "cel-sub" }, "+ " + u.unidades.map(x => x.nome).join(", ")) : null,
+                (u.gruposCoord || []).length || (u.gruposOrientadora || []).length ? h("div", { className: "cel-sub" }, "Grupos: " + (u.gruposNomes || []).join(", ")) : null,
+                !u.clienteNome && !(u.gruposNomes || []).length ? h("span", { className: "cel-sub" }, PERFIS_LOCAIS.indexOf(u.perfil) >= 0 ? "Sem casa — ajuste o cadastro" : "Todas") : null),
               h("td", null, h("span", { className: "selo " + (u.status === "ativo" ? "selo-ok" : "selo-off") }, u.status === "ativo" ? "Ativo" : "Inativo")),
               h("td", null, K.dataHora(u.ultimoAcesso)),
               ehAdmin ? h("td", { className: "acoes" },
@@ -658,7 +689,8 @@
   function FormUsuario({ usuario, sessao, aoFechar, aoSalvar, aoMudarFoto }) {
     const novo = !usuario.id;
     const [f, setF] = useState(Object.assign({ nome: "", email: "", perfil: "tecnico", status: "ativo", cargo: "", telefone: "", especialidade: "", registro: "", senha: "",
-      clienteId: null, clienteNome: "", unidades: [], extras: [] }, usuario));
+      clienteId: null, clienteNome: "", unidades: [], extras: [], dataBatismo: "" }, usuario, { dataBatismo: usuario.dataBatismo || "" }));
+    const local = PERFIS_LOCAIS.indexOf(f.perfil) >= 0;   /* CCB v2.1: presa a uma Casa de Oração */
     /* v1.22.0: perfis extras — {perfil: "AAAA-MM-DD" | ""} (vencidos não voltam marcados) */
     const [extras, setExtras] = useState(() => { const o = {}; (usuario.extras || []).forEach(x => { if (!x.vencido) o[x.perfil] = x.validoAte || ""; }); return o; });
     const [addUni, setAddUni] = useState(false);
@@ -704,7 +736,7 @@
       if (!f.nome.trim()) return setErro("Informe o nome.");
       if (!/^\S+@\S+\.\S+$/.test(f.email.trim())) return setErro("Informe um e-mail válido. Ele é o login da pessoa.");
       if (novo && !K.senhaBoa(f.senha)) return setErro("A senha inicial precisa ter pelo menos 8 caracteres, com letras e números.");
-      if (f.perfil === "cliente" && !f.clienteId) return setErro("Escolha a Casa de Oração deste usuário.");
+      if (local && !f.clienteId) return setErro("Escolha a Casa de Oração desta pessoa.");
       if (ehOrientadora && !gruposOri.length) return setErro("Marque o grupo em que a pessoa é Orientadora CNS.");
       setEnviando(true);
       const ext = f.perfil === "cliente" ? [] : Object.keys(extras).filter(p => p !== f.perfil).map(p => ({ perfil: p, validoAte: extras[p] || "" }));
@@ -742,7 +774,13 @@
       novo ? h(Campo, { rotulo: "Senha inicial", dica: "Passe para a pessoa; ela troca no primeiro acesso." }, h(Senha, { valor: f.senha, aoMudar: mudar("senha"), autoComplete: "new-password" })) : null,
       h("div", { className: "secao-titulo" }, "Acesso"),
       h(Campo, { rotulo: "Perfil", dica: DESCR_PERFIL[f.perfil] },
-        h("select", { value: f.perfil, onChange: e => mudar("perfil")(e.target.value), disabled: euMesmo }, PERFIS_EDITAVEIS.map(p => h("option", { key: p, value: p }, K.PERFIS[p])))),
+        h("select", { value: f.perfil, onChange: e => mudar("perfil")(e.target.value), disabled: euMesmo },
+          K.DEPARTAMENTOS.map(d => h("optgroup", { key: d.nome, label: d.nome }, d.perfis.filter(x => PERFIS_EDITAVEIS.indexOf(x.p) >= 0).map(x => h("option", { key: x.p, value: x.p }, K.PERFIS[x.p])))),
+          PERFIS_EDITAVEIS.indexOf(f.perfil) < 0 ? h("option", { value: f.perfil }, K.PERFIS[f.perfil] || f.perfil) : null)),
+      local && f.perfil !== "cliente" ? h("div", { className: "campo" }, h("span", null, "Casa de Oração"),
+        K.CRM && K.CRM.EscolheCliente ? h(K.CRM.EscolheCliente, { valor: f.clienteId, rotulo: f.clienteNome,
+          aoEscolher: c => setF(x => Object.assign({}, x, { clienteId: c ? c.id : null, clienteNome: c ? c.nome : "" })) }) : null,
+        h("small", null, "Esta função é local: a pessoa só vê a própria Casa de Oração.")) : null,
       f.perfil !== "cliente" ? h("div", { className: "campo" },
         h("span", null, "Perfis extras (opcional)"),
         h("small", null, "Somam acesso ao perfil principal. Use \"válido até\" para liberar por um tempo — no dia seguinte o acesso extra se encerra sozinho."),
@@ -762,8 +800,8 @@
           h("input", { type: "checkbox", checked: gruposOri.indexOf(g.id) >= 0, onChange: e => setGruposOri(l => e.target.checked ? l.concat([g.id]) : l.filter(x => x !== g.id)) }), g.nome)))
           : h("small", { className: "cel-sub" }, "Cadastre os grupos em Casas de Oração › Grupos.")) : null,
       ehCoord && souAdmin ? h("div", { className: "campo" },   /* CCB v2 */
-        h("span", null, "Grupos que coordena (manutenção)"),
-        h("small", null, "Vê e trabalha só nos chamados, OS e casas destes grupos. Nenhum marcado = todas as casas."),
+        h("span", null, "Grupos do Apoio (manutenção)"),
+        h("small", null, "Acesso total nos chamados, OS e casas destes grupos. Nenhum marcado = todas as casas."),
         listaGrupos.length ? h("div", { className: "us-extras" }, listaGrupos.filter(g => g.ativo || gruposCoord.indexOf(g.id) >= 0).map(g => h("label", { key: g.id, className: "check" },
           h("input", { type: "checkbox", checked: gruposCoord.indexOf(g.id) >= 0, onChange: e => setGruposCoord(l => e.target.checked ? l.concat([g.id]) : l.filter(x => x !== g.id)) }), g.nome)))
           : h("small", { className: "cel-sub" }, "Cadastre os grupos em Casas de Oração › Grupos.")) : null,
@@ -773,24 +811,22 @@
       h("div", { className: "secao-titulo" }, "Contato e função"),
       h("div", { className: "linha-campos" },
         h(Campo, { rotulo: "Cargo" }, h(Texto, { valor: f.cargo, aoMudar: mudar("cargo") })),
-        h(Campo, { rotulo: "Telefone" }, h(Texto, { valor: f.telefone, aoMudar: mudar("telefone"), inputMode: "tel" }))),
+        h(Campo, { rotulo: "Telefone" }, h(Texto, { valor: f.telefone, aoMudar: mudar("telefone"), inputMode: "tel" })),
+        h(Campo, { rotulo: "Data de batismo" }, h(Texto, { valor: f.dataBatismo, aoMudar: mudar("dataBatismo"), type: "date" }))),
       f.perfil === "cliente" ? h(React.Fragment, null,
-        h("div", { className: "secao-titulo" }, "Unidades que este cliente vê"),
-        h("div", { className: "campo" }, h("span", null, "Unidade principal"),
+        h("div", { className: "secao-titulo" }, "Casa de Oração"),
+        h("div", { className: "campo" }, h("span", null, "Casa de Oração principal"),
           K.CRM && K.CRM.EscolheCliente ? h(K.CRM.EscolheCliente, { valor: f.clienteId, rotulo: f.clienteNome,
             aoEscolher: c => setF(x => Object.assign({}, x, { clienteId: c ? c.id : null, clienteNome: c ? c.nome : "", unidades: (x.unidades || []).filter(u => !c || u.id !== c.id) })) }) : null),
-        h("div", { className: "campo" }, h("span", null, "Outras unidades (cliente regional)"),
+        h("div", { className: "campo" }, h("span", null, "Outras casas que esta conta acompanha"),
           (f.unidades || []).length ? h("div", { className: "pm-chips" }, f.unidades.map(un => h("span", { key: un.id, className: "pm-chip" }, un.nome,
             h("button", { type: "button", "aria-label": "Tirar " + un.nome, onClick: () => setF(x => Object.assign({}, x, { unidades: x.unidades.filter(z => z.id !== un.id) })) }, "×")))) : null,
           addUni && K.CRM && K.CRM.EscolheCliente ? h(K.CRM.EscolheCliente, { valor: null, rotulo: "", aoEscolher: c => {
               setAddUni(false);
               if (c && c.id !== f.clienteId && !(f.unidades || []).some(z => z.id === c.id)) setF(x => Object.assign({}, x, { unidades: (x.unidades || []).concat([{ id: c.id, nome: c.nome }]) }));
             } })
-          : h("button", { type: "button", className: "bt bt-p", style: { alignSelf: "flex-start" }, onClick: () => setAddUni(true) }, "+ Adicionar unidade"),
-          h("small", null, "Use quando o mesmo cliente tem várias unidades (filiais, prédios). O usuário escolhe a unidade ou vê todas juntas."))) : null,
-      f.perfil === "tecnico" ? h("div", { className: "linha-campos" },
-        h(Campo, { rotulo: "Especialidade" }, h(Texto, { valor: f.especialidade, aoMudar: mudar("especialidade") })),
-        h(Campo, { rotulo: "Registro (CFT/CREA)" }, h(Texto, { valor: f.registro, aoMudar: mudar("registro") }))) : null);
+          : h("button", { type: "button", className: "bt bt-p", style: { alignSelf: "flex-start" }, onClick: () => setAddUni(true) }, "+ Adicionar casa"),
+          h("small", null, "Raro: só quando a mesma conta cuida de mais de uma casa."))) : null);
   }
 
   function FormDefinirSenha({ usuario, aoFechar }) {

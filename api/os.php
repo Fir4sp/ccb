@@ -80,7 +80,8 @@ function os_filtro_tecnico($u) {
         return [$w, []];
     }
     if (!os_eh_tecnico($u)) return [sql_escopo('o.cliente_id', $u), []];   /* CCB v2: coordenação no próprio grupo */
-    return [" AND (o.responsavel_id = ? OR EXISTS (SELECT 1 FROM os_visitas v JOIN os_visita_tecnicos vt ON vt.tenant_id = v.tenant_id AND vt.visita_id = v.id
+    /* CCB v2.1: Manutenção local — as OS da própria casa (é ela quem executa) e as que foi escalada */
+    return [" AND (o.cliente_id = " . casa_local($u) . " OR o.responsavel_id = ? OR EXISTS (SELECT 1 FROM os_visitas v JOIN os_visita_tecnicos vt ON vt.tenant_id = v.tenant_id AND vt.visita_id = v.id
                  WHERE v.tenant_id = o.tenant_id AND v.os_id = o.id AND v.excluido_em IS NULL AND vt.usuario_id = ?))", [(int) $u['id'], (int) $u['id']]];
 }
 
@@ -420,12 +421,14 @@ return [
 
     /* cria a OS a partir de um chamado: {chamadoId, tarefas:[{grupo,nome}], tecnicos:[ids], dataPrev, horaPrev, prazo, ...} */
     'criar' => function ($d) {
-        $u = exigir_perfil('admin', 'coord');
+        $u = exigir_perfil('admin', 'coord', 'tecnico');   /* CCB v2.1: a Manutenção local abre a OS do chamado aprovado da casa */
         $tid = tenant();
         $chId = (int) ($d['chamadoId'] ?? 0);
         $ch = $chId ? linha("SELECT * FROM chamados WHERE id = ? AND tenant_id = ? AND excluido_em IS NULL", [$chId, $tid]) : null;
         if (!$ch) erro('Escolha o chamado da OS.');
         exigir_casa_no_escopo((int) $ch['cliente_id'], $u);
+        if (so_tecnico($u) && ((int) $ch['cliente_id'] !== casa_local($u) || !in_array($ch['status'], ['Aprovado', 'Em Andamento'], true)))
+            erro('A Manutenção local abre OS só de chamado aprovado da própria casa.', 403, 'SEM_PERMISSAO');
         [$campos, $meta] = os_dados_cabecalho($d, $tid);
         if (!$meta['tipoServico']) { $meta['tipoServico'] = $ch['tipo_servico']; $campos['checklist'] = json_encode($meta, JSON_UNESCAPED_UNICODE); }
         $etapas = is_array($d['etapas'] ?? null) ? $d['etapas'] : [];

@@ -22,6 +22,9 @@
       });
     }
     useEffect(() => { K.aoPerderSessao = () => setSessao(null); verificar(); }, []);
+    /* CCB v2.1: link de cadastro aberto com a tela de entrada já na frente */
+    const [, setEnd] = useState(0);
+    useEffect(() => { const f = () => setEnd(n => n + 1); window.addEventListener("hashchange", f); return () => window.removeEventListener("hashchange", f); }, []);
     useEffect(() => { K.aplicarTema(sessao ? sessao.empresa : null); }, [sessao]);
     /* v1.27.2: guarda no aparelho as OS abertas da pessoa (para trabalhar sem internet) — ao entrar e quando a internet volta */
     useEffect(() => {
@@ -45,6 +48,7 @@
     if (erro) tela = h("div", { className: "carregando" }, h("div", { style: { textAlign: "center" } },
       h("p", null, erro), h("button", { className: "bt", onClick: verificar }, "Tentar de novo")));
     else if (sessao === undefined) tela = h("div", { className: "carregando" }, "Carregando…");
+    else if (sessao === null && K.ehAutocadastro && K.ehAutocadastro()) tela = h(K.Autocadastro);   /* CCB v2.1: cadastro pelo link */
     else if (sessao === null) tela = h(React.Fragment, null, h(K.Entrada, { aoEntrar: s => { if (location.hash === "#/entrar") history.replaceState(null, "", location.pathname + location.search); setSessao(s); } }),
       null);   /* CCB v2: sem página de apresentação */
     else if (sessao.trocarSenha) tela = h(K.TrocaObrigatoria, { sessao, aoSair: sair, aoConcluir: () => setSessao(Object.assign({}, sessao, { trocarSenha: false })) });

@@ -2111,3 +2111,40 @@ html[data-tema="escuro"] .in-quando.atrasada { color: #ff7a7a; }
 .casa-acoes { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
 .casa-desc { font-size: .9rem; margin-top: 4px; color: var(--tinta-2, #4a5160); }
 @media (max-width: 800px) { .casa-duas { grid-template-columns: 1fr; } .casa-item { flex-direction: column; align-items: flex-start; } }
+
+/* ===================== CCB v2.1 — lapidação ===================== */
+fieldset.ch-campos { border: 0; padding: 0; margin: 0; min-width: 0; display: contents; }
+fieldset.ch-campos:disabled select, fieldset.ch-campos:disabled input, fieldset.ch-campos:disabled textarea { opacity: .8; }
+.casa-onde { margin-top: 4px; color: var(--marca); font-weight: 600; }
+.ch-anexos .os-fotos { margin-bottom: 8px; }
+.ch-anexo-foto { position: relative; display: inline-flex; }
+.ch-anexo-foto > .bt { position: absolute; top: 2px; right: 2px; padding: 0 7px; min-height: 0; line-height: 20px; background: var(--papel); }
+/* Casas de Oração em cartões */
+.casas-cartoes { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; padding: 14px; }
+.casa-cartao { display: flex; flex-direction: column; background: var(--papel); border: 1px solid var(--linha); border-radius: var(--r-2); overflow: hidden; box-shadow: var(--sombra-cartao); }
+.casa-cartao-foto { border: 0; padding: 0; background: var(--papel-2); height: 132px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.casa-cartao-foto img { width: 100%; height: 100%; object-fit: cover; }
+.casa-cartao-ic { width: 44px; height: 44px; color: var(--tinta-3); display: inline-flex; }
+.casa-cartao-corpo { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
+.casa-cartao-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.casa-cartao-cab b { font-size: 15px; }
+.casa-cartao-linha { font-size: 13px; color: var(--tinta-2); }
+.casa-cartao-pe { margin-top: auto; padding-top: 8px; display: flex; gap: 6px; justify-content: flex-end; }
+.casa-foto-grande { width: 120px; height: 84px; border-radius: var(--r-1); background: var(--papel-2); overflow: hidden; display: inline-flex; align-items: center; justify-content: center; color: var(--tinta-3); flex: none; }
+.casa-foto-grande img { width: 100%; height: 100%; object-fit: cover; }
+.casa-foto-grande svg { width: 36px; height: 36px; }
+.casa-linhas { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; }
+.casa-linha { display: grid; grid-template-columns: 1.1fr 1.4fr 1.2fr auto; gap: 6px; align-items: center; }
+.casa-linha select, .casa-linha input { min-width: 0; }
+@media (max-width: 600px) { .casa-linha { grid-template-columns: 1fr 1fr; } .casa-linha > :last-child { justify-self: end; } }
+/* destaques da Secretaria, pedidos de acesso e módulos novos */
+.dest-lista { display: flex; flex-direction: column; gap: 10px; }
+.dest-item { border: 1px solid var(--linha); border-left: 4px solid var(--marca); border-radius: var(--r-1); padding: 10px 12px; background: var(--papel); }
+.dest-item.reuniao { border-left-color: var(--ok); }
+.dest-item.aviso { border-left-color: var(--aviso); }
+.dest-item h3 { margin: 0 0 2px; font-size: 15px; }
+.dest-data { font-size: 12px; font-weight: 700; color: var(--marca); text-transform: uppercase; letter-spacing: .03em; }
+.pa-aviso { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--aviso-f); border: 1px solid var(--linha); border-radius: var(--r-2); padding: 10px 14px; margin-bottom: 12px; }
+.seg-abas { margin-bottom: 12px; }
+.cert-doc { font-family: Georgia, serif; }
+.sel-casa { max-width: 320px; }

@@ -61,7 +61,7 @@ function cor_valida($c) { return is_string($c) && preg_match('/^#[0-9a-fA-F]{6}$
 return [
 
     'ler' => function ($d) {
-        exigir_perfil('admin', 'coord');
+        exigir_perfil('admin', 'coord', 'tecnico', 'escrita');   /* CCB v2.1: leitura para o formulário do chamado */
         $tid = tenant();
         $seq = [];
         foreach (linhas("SELECT tipo, proximo FROM sequencias WHERE tenant_id = ?", [$tid]) as $s) $seq[$s['tipo']] = (int) $s['proximo'];

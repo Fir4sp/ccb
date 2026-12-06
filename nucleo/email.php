@@ -27,7 +27,7 @@ function email_modelo($titulo, $html) {
     return '<!DOCTYPE html><html lang="pt-BR"><body style="margin:0;background:#eef1f6;font-family:Segoe UI,Arial,sans-serif;color:#1a1d21">' .
       '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef1f6;padding:24px 0"><tr><td align="center">' .
       '<table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#fff;border-radius:12px;overflow:hidden">' .
-      '<tr><td style="background:#043dac;color:#fff;padding:18px 24px;font-size:18px;font-weight:700">SGClim <span style="font-weight:400;font-size:13px;opacity:.85">· Sistema de gestão</span></td></tr>' .
+      '<tr><td style="background:#043dac;color:#fff;padding:18px 24px;font-size:18px;font-weight:700">' . $e(mail_nome()) . '</td></tr>' .   /* CCB v2.1: nome do config (Sistema CCB) */
       '<tr><td style="padding:24px"><h1 style="font-size:19px;margin:0 0 12px;color:#043dac">' . $e($titulo) . '</h1>' . $html . '</td></tr>' .
       '<tr><td style="padding:14px 24px;background:#f6f8fb;font-size:11px;color:#8a92a0">Dúvidas? É só responder este e-mail.</td></tr>' .
       '</table></td></tr></table></body></html>';

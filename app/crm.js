@@ -35,6 +35,9 @@
     const pedido = useRef(0);
     const ehAdmin = K.temPerfil(sessao, "admin", "comercial");   /* v1.22.0: comercial administra o CRM */
     const consulta = K.soConsultaCRM(sessao);                     /* v1.22.0: financeiro só consulta */
+    /* CCB v2.1: cartões ou lista (fica guardado neste aparelho) */
+    const [vis, setVisRaw] = useState(() => { try { return localStorage.getItem("k_casas_vis") || "cartoes"; } catch (e) { return "cartoes"; } });
+    const setVis = v => { setVisRaw(v); try { localStorage.setItem("k_casas_vis", v); } catch (e) {} };
 
     function carregar(pg) {
       const n = ++pedido.current;   // ignora respostas atrasadas de buscas antigas
@@ -68,6 +71,9 @@
         h("select", { className: "entrada-texto", style: { width: "auto" }, value: ordem, onChange: e => setOrdem(e.target.value), "aria-label": "Ordenar" },
           h("option", { value: "recentes" }, "Mais recentes"), h("option", { value: "antigos" }, "Mais antigos"),
           h("option", { value: "az" }, "Nome (A → Z)"), h("option", { value: "za" }, "Nome (Z → A)")),
+        h("div", { className: "tf-seg", role: "group", "aria-label": "Visualização" },
+          h("button", { type: "button", className: "seg" + (vis === "cartoes" ? " on" : ""), "aria-pressed": vis === "cartoes", onClick: () => setVis("cartoes") }, "Cartões"),
+          h("button", { type: "button", className: "seg" + (vis === "lista" ? " on" : ""), "aria-pressed": vis === "lista", onClick: () => setVis("lista") }, "Lista")),
         h("div", { style: { flex: 1 } }),
         ehAdmin ? h("button", { className: "bt", onClick: () => setVerGrupos(true) }, "Grupos") : null,
         consulta ? null : h("button", { className: "bt bt-marca", onClick: () => setEditando({}) }, "Nova Casa de Oração")),
@@ -76,12 +82,14 @@
         : !d ? h("div", { className: "vazio" }, "Carregando…")
         : !itens.length ? h("div", { className: "vazio" }, h("strong", null, t ? "Nenhuma Casa de Oração encontrada." : "Nenhuma Casa de Oração ainda."), t ? "Confira a busca." : "Cadastre a primeira Casa de Oração para abrir chamados.")
         : h(React.Fragment, null,
+            vis === "cartoes" ? h("div", { className: "casas-cartoes", style: { opacity: estado.carregando ? .55 : 1 } }, itens.map(c => h(CartaoCasa, { key: c.id, c, consulta, ehAdmin, aoAbrir: () => setEditando(c), aoExcluir: () => excluir(c) }))) :
             h("div", { className: "tabela-caixa", style: { opacity: estado.carregando ? .55 : 1 } }, h("table", { className: "tabela" },
-              h("thead", null, h("tr", null, h("th", null, "Código"), h("th", null, "Casa de Oração"), h("th", null, "Grupo"), h("th", null, "Contato"), h("th", null, "Chamados"), h("th", { className: "acoes" }))),
+              h("thead", null, h("tr", null, h("th", null, "Código"), h("th", null, "Casa de Oração"), h("th", null, "Grupo"), h("th", null, "Cultos"), h("th", null, "Contato"), h("th", null, "Chamados"), h("th", { className: "acoes" }))),
               h("tbody", null, itens.map(c => h("tr", { key: c.id },
                 h("td", { className: "cel-sub" }, c.codigo || c.numero),
                 h("td", null, h("div", { className: "cel-titulo" }, c.nome), h("div", { className: "cel-sub" }, c.endereco || "—")),
                 h("td", null, c.grupoNome || h("span", { className: "cel-sub" }, "—")),
+                h("td", { className: "cel-sub" }, resumoCultos(c.cultos) || "—"),
                 h("td", null, h("div", null, c.contato || "—"), h("div", { className: "cel-sub" }, c.telefone || "")),
                 h("td", null, c.chamados),
                 h("td", { className: "acoes" },
@@ -301,13 +309,47 @@
         h("button", { type: "button", className: "bt bt-p", disabled: enviando || !nome.trim(), onClick: () => salvar({ nome: nome.trim() }) }, "Adicionar")));
   }
 
+  /* CCB v2.1: dias de culto e ministério da casa */
+  const DIAS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
+  const ABREV = { Domingo: "Dom", Segunda: "Seg", "Terça": "Ter", Quarta: "Qua", Quinta: "Qui", Sexta: "Sex", "Sábado": "Sáb" };
+  const TIPOS_CULTO = ["Culto oficial", "Culto de jovens e menores", "Reunião de jovens e menores", "Ensaio", "Santa Ceia", "Outro"];
+  const CARGOS_MIN = ["Ancião", "Cooperador do Ofício Ministerial", "Cooperador de Jovens e Menores", "Diácono", "Encarregado Local", "Encarregado Regional", "Encarregado de Manutenção", "Outro"];
+  function resumoCultos(l) {
+    if (!l || !l.length) return "";
+    return l.slice().sort((a, b) => DIAS.indexOf(a.dia) - DIAS.indexOf(b.dia) || String(a.hora).localeCompare(String(b.hora)))
+      .map(x => ABREV[x.dia] + (x.hora ? " " + x.hora.replace(":00", "h").replace(":", "h") : "")).join(" · ");
+  }
+
+  function CartaoCasa({ c, consulta, ehAdmin, aoAbrir, aoExcluir }) {
+    const anciao = (c.ministerio || []).find(m => /anci/i.test(m.cargo || ""));
+    return h("div", { className: "casa-cartao" },
+      h("button", { type: "button", className: "casa-cartao-foto", onClick: aoAbrir, "aria-label": "Abrir " + c.nome },
+        c.fotoId ? h("img", { src: K.urlAnexo(c.fotoId), alt: "", loading: "lazy" }) : h("span", { className: "casa-cartao-ic" }, h(K.Icone, { n: "empresas" }))),
+      h("div", { className: "casa-cartao-corpo" },
+        h("div", { className: "casa-cartao-cab" }, h("b", null, c.nome), c.grupoNome ? h("span", { className: "selo" }, c.grupoNome) : null),
+        h("div", { className: "cel-sub" }, [c.codigo || ("nº " + c.numero), c.chamados != null ? c.chamados + (c.chamados === 1 ? " chamado" : " chamados") : ""].filter(Boolean).join(" · ")),
+        c.endereco ? h("div", { className: "casa-cartao-linha" }, "📍 " + c.endereco) : null,
+        resumoCultos(c.cultos) ? h("div", { className: "casa-cartao-linha" }, "🕒 " + resumoCultos(c.cultos)) : null,
+        anciao ? h("div", { className: "casa-cartao-linha" }, "Ancião: " + anciao.nome) : (c.ministerio || []).length ? h("div", { className: "casa-cartao-linha" }, (c.ministerio[0].cargo ? c.ministerio[0].cargo + ": " : "") + c.ministerio[0].nome) : null,
+        c.contato || c.telefone ? h("div", { className: "casa-cartao-linha cel-sub" }, [c.contato, c.telefone].filter(Boolean).join(" · ")) : null,
+        h("div", { className: "casa-cartao-pe" },
+          h("button", { type: "button", className: "bt bt-p", onClick: aoAbrir }, consulta ? "Ver" : "Abrir"),
+          ehAdmin ? h("button", { type: "button", className: "bt bt-leve bt-p bt-perigo", onClick: aoExcluir }, "Excluir") : null)));
+  }
+
   function FormCliente({ cliente, aoFechar, aoSalvar, consulta, grupos, aoNovoGrupo }) {
     const novo = !cliente.id;
-    const [f, setF] = useState(Object.assign({ nome: "", codigo: "", grupoId: null, contato: "", email: "", telefone: "", endereco: "", situacao: "antigo", obs: "" }, cliente));
+    const [f, setF] = useState(Object.assign({ nome: "", codigo: "", grupoId: null, contato: "", email: "", telefone: "", endereco: "", situacao: "antigo", obs: "", ministerio: [], cultos: [] }, cliente,
+      { ministerio: cliente.ministerio || [], cultos: cliente.cultos || [] }));
+    const [fotoId, setFotoId] = useState(cliente.fotoId || null);
+    const [fotoEnv, setFotoEnv] = useState(false);
     const [erro, setErro] = useState("");
     const [enviando, setEnviando] = useState(false);
     const mudar = k => v => setF(Object.assign({}, f, { [k]: v }));
     const lista = (grupos || []).filter(g => g.ativo || g.id === f.grupoId);
+    const linhaL = (k, i, campo, v) => setF(p => Object.assign({}, p, { [k]: p[k].map((r, j) => j === i ? Object.assign({}, r, { [campo]: v }) : r) }));
+    const tirarL = (k, i) => setF(p => Object.assign({}, p, { [k]: p[k].filter((_, j) => j !== i) }));
+    const addL = (k, r) => setF(p => Object.assign({}, p, { [k]: p[k].concat([r]) }));
 
     async function salvar() {
       setErro("");
@@ -319,6 +361,20 @@
         aoSalvar(c);
       } catch (x) { setErro(x.message); setEnviando(false); }
     }
+    async function trocarFoto(e) {
+      const arq = e.target.files && e.target.files[0]; e.target.value = "";
+      if (!arq) return;
+      setFotoEnv(true); setErro("");
+      try { const b = K.OS && K.OS.comprimir ? await K.OS.comprimir(arq) : arq; const c = await K.enviarArquivo("clientes.foto", b, { clienteId: cliente.id }); setFotoId(c.fotoId); K.avisar("Foto da casa atualizada."); }
+      catch (x) { setErro(x.message); }
+      setFotoEnv(false);
+    }
+    async function tirarFoto() {
+      setFotoEnv(true);
+      try { await api("clientes.foto_remover", { clienteId: cliente.id }); setFotoId(null); } catch (x) { setErro(x.message); }
+      setFotoEnv(false);
+    }
+    const ro = !!consulta;
 
     return h(Painel, {
       titulo: novo ? "Nova Casa de Oração" : cliente.nome,
@@ -328,19 +384,45 @@
                h("button", { key: "s", className: "bt bt-marca", onClick: salvar, disabled: enviando }, enviando ? "Salvando…" : novo ? "Cadastrar" : "Salvar alterações")],
     },
       h(Aviso, null, erro),
-      h(Campo, { rotulo: "Nome da Casa de Oração" }, h(Texto, { valor: f.nome, aoMudar: mudar("nome"), autoFocus: true, placeholder: "Ex.: Jardim Ingás" })),
+      !novo ? h("div", { className: "us-foto" },
+        h("span", { className: "casa-foto-grande" }, fotoId ? h("img", { src: K.urlAnexo(fotoId), alt: "Foto da casa" }) : h(K.Icone, { n: "empresas" })),
+        ro ? null : h("div", { className: "us-foto-bts" }, h("b", null, "Foto da Casa de Oração"),
+          h("div", { style: { display: "flex", gap: 6, flexWrap: "wrap" } },
+            h("label", { className: "bt bt-p" + (fotoEnv ? " disabled" : "") }, fotoEnv ? "Enviando…" : fotoId ? "Trocar foto" : "Colocar foto",
+              h("input", { type: "file", accept: "image/*", style: { display: "none" }, onChange: trocarFoto, disabled: fotoEnv })),
+            fotoId ? h("button", { type: "button", className: "bt bt-p bt-leve bt-perigo", disabled: fotoEnv, onClick: tirarFoto }, "Remover") : null))) : null,
+      h("fieldset", { disabled: ro, className: "ch-campos" },
+      h(Campo, { rotulo: "Nome da Casa de Oração" }, h(Texto, { valor: f.nome, aoMudar: mudar("nome"), autoFocus: !ro, placeholder: "Ex.: Jardim Ingás" })),
       h("div", { className: "linha-campos" },
         h(Campo, { rotulo: "Código", dica: "Opcional (ex.: CO-01)." }, h(Texto, { valor: f.codigo || "", aoMudar: mudar("codigo") })),
         h(Campo, { rotulo: "Grupo" },
           h("select", { value: f.grupoId || "", onChange: e => mudar("grupoId")(e.target.value ? Number(e.target.value) : null) },
             h("option", { value: "" }, lista.length ? "—" : "Cadastre os grupos no botão Grupos"), lista.map(g => h("option", { key: g.id, value: g.id }, g.nome))))),
+      h(Campo, { rotulo: "Endereço" }, h(Texto, { valor: f.endereco || "", aoMudar: mudar("endereco") })),
+      f.endereco && K.BotoesMapa ? h(K.BotoesMapa, { endereco: f.endereco, pequeno: true }) : null,
+      h("div", { className: "secao-titulo" }, "Dias de culto"),
+      f.cultos.length ? h("div", { className: "casa-linhas" }, f.cultos.map((r, i) => h("div", { key: i, className: "casa-linha" },
+        h("select", { value: r.dia, onChange: e => linhaL("cultos", i, "dia", e.target.value), "aria-label": "Dia" }, DIAS.map(d => h("option", { key: d, value: d }, d))),
+        h("input", { className: "entrada-texto", type: "time", value: r.hora || "", onChange: e => linhaL("cultos", i, "hora", e.target.value), "aria-label": "Horário" }),
+        h("select", { value: r.tipo || "", onChange: e => linhaL("cultos", i, "tipo", e.target.value), "aria-label": "Tipo" }, h("option", { value: "" }, "—"), TIPOS_CULTO.map(t => h("option", { key: t, value: t }, t))),
+        ro ? null : h("button", { type: "button", className: "bt bt-leve bt-p bt-perigo", onClick: () => tirarL("cultos", i), "aria-label": "Tirar" }, "×"))))
+        : h("p", { className: "cel-sub" }, "Nenhum dia de culto cadastrado."),
+      ro ? null : h("button", { type: "button", className: "bt bt-p", style: { alignSelf: "flex-start" }, onClick: () => addL("cultos", { dia: "Domingo", hora: "18:30", tipo: "Culto oficial" }) }, "+ Dia de culto"),
+      h("div", { className: "secao-titulo" }, "Ministério"),
+      f.ministerio.length ? h("div", { className: "casa-linhas" }, f.ministerio.map((r, i) => h("div", { key: i, className: "casa-linha" },
+        h("select", { value: r.cargo || "", onChange: e => linhaL("ministerio", i, "cargo", e.target.value), "aria-label": "Cargo" }, h("option", { value: "" }, "Cargo…"),
+          CARGOS_MIN.map(t => h("option", { key: t, value: t }, t)), r.cargo && CARGOS_MIN.indexOf(r.cargo) < 0 ? h("option", { value: r.cargo }, r.cargo) : null),
+        h("input", { className: "entrada-texto", value: r.nome || "", placeholder: "Nome", onChange: e => linhaL("ministerio", i, "nome", e.target.value), "aria-label": "Nome" }),
+        h("input", { className: "entrada-texto", value: r.telefone || "", placeholder: "Telefone", inputMode: "tel", onChange: e => linhaL("ministerio", i, "telefone", e.target.value), "aria-label": "Telefone" }),
+        ro ? null : h("button", { type: "button", className: "bt bt-leve bt-p bt-perigo", onClick: () => tirarL("ministerio", i), "aria-label": "Tirar" }, "×"))))
+        : h("p", { className: "cel-sub" }, "Nenhum irmão do ministério cadastrado."),
+      ro ? null : h("button", { type: "button", className: "bt bt-p", style: { alignSelf: "flex-start" }, onClick: () => addL("ministerio", { cargo: "Ancião", nome: "", telefone: "" }) }, "+ Irmão do ministério"),
       h("div", { className: "secao-titulo" }, "Contato"),
       h("div", { className: "linha-campos" },
         h(Campo, { rotulo: "Com quem falar", dica: "Ex.: encarregado de manutenção." }, h(Texto, { valor: f.contato || "", aoMudar: mudar("contato") })),
         h(Campo, { rotulo: "Telefone" }, h(Texto, { valor: f.telefone || "", aoMudar: mudar("telefone"), inputMode: "tel" }))),
       h(Campo, { rotulo: "E-mail" }, h(Texto, { valor: f.email || "", aoMudar: mudar("email"), type: "email", inputMode: "email" })),
-      h(Campo, { rotulo: "Endereço" }, h(Texto, { valor: f.endereco || "", aoMudar: mudar("endereco") })),
-      h(Campo, { rotulo: "Observações" }, h("textarea", { value: f.obs || "", onChange: e => mudar("obs")(e.target.value) })));
+      h(Campo, { rotulo: "Observações", dica: "Os horários e a capacidade que vieram da v1 estão aqui; passe para os campos acima quando puder." }, h("textarea", { value: f.obs || "", onChange: e => mudar("obs")(e.target.value) }))));
   }
 
   /* =================================================================
@@ -543,7 +625,7 @@
     const filtrando = busca.trim() || status || tipo;
     const ativos = totalGeral - (porStatus["Concluído"] || 0) - (porStatus["Não Aprovado"] || 0);
 
-    const seletorStatus = c => consulta ? h("span", { className: "selo " + (CLASSE_STATUS[c.categoria] || "") }, c.status) : h("select", { className: "status-rapido " + (c.status === "Concluído" ? "st-concluido" : CLASSE_STATUS[c.categoria]), value: c.status,
+    const seletorStatus = c => consulta || K.soTecnico(sessao) ? h("span", { className: "selo " + (CLASSE_STATUS[c.categoria] || "") }, c.status) : h("select", { className: "status-rapido " + (c.status === "Concluído" ? "st-concluido" : CLASSE_STATUS[c.categoria]), value: c.status,
       onChange: e => trocarStatus(c, e.target.value), "aria-label": "Status do chamado " + c.numero },
       op.status.map(st => h("option", { key: st.nome, value: st.nome }, st.nome)));
     const chip = (valor, rotulo, n, cls) => h("button", { key: valor || "todos", className: "chip " + (cls || "") + (status === valor ? " ativo" : ""), onClick: () => setStatus(valor) },
@@ -606,7 +688,7 @@
               }))
             : h("div", { className: "tabela-caixa", style: { opacity: estado.carregando ? .55 : 1 } }, h("table", { className: "tabela ch-tab" },
               h("thead", null, h("tr", null, h("th", null, "Nº"), h("th", null, "Casa de Oração"), h("th", null, "Serviço"), h("th", null, "Status"),
-                h("th", null, "Abertura"), ehAdmin ? h("th", { className: "num" }, "Valor") : null, h("th", { className: "acoes" }))),
+                h("th", null, "Abertura"), ehAdmin ? h("th", { className: "num" }, "Materiais (est.)") : null, h("th", { className: "acoes" }))),
               h("tbody", null, itens.map(c => {
                 const dias = diasEntre(c.abertoEm, c.fechadoEm);
                 return h("tr", { key: c.id },
@@ -1075,7 +1157,7 @@
     return h("div", { className: "bloco aprovacao" + (aguardando ? " aprov-aguardando" : "") },
       h("div", { className: "secao-titulo", style: { marginTop: 0 } }, "Aprovação"),
       h("div", { className: "aprov-linhas" },
-        h("div", null, h("span", { className: "cel-sub" }, "Valor do orçamento"), h("b", null, ap.valor != null ? BRL(ap.valor) : "sem orçamento")),
+        h("div", null, h("span", { className: "cel-sub" }, "Valor estimado de materiais"), h("b", null, ap.valor != null ? BRL(ap.valor) : "sem materiais lançados")),
         h("div", null, h("span", { className: "cel-sub" }, "Quem aprova"), h("b", null, ap.nivelNome)),
         ap.exigeSeguranca ? h("div", null, h("span", { className: "cel-sub" }, "Segurança do Trabalho"),
           h("b", { className: par ? (par.situacao === "favoravel" ? "txt-ok" : "txt-perigo") : "" }, par ? (par.situacao === "favoravel" ? "Parecer favorável" : "Parecer desfavorável") : "Aguardando parecer")) : null),
@@ -1108,6 +1190,13 @@
     const [enviando, setEnviando] = useState(false);
     const mudar = k => v => setF(p => Object.assign({}, p, { [k]: v }));
     const final = f.status === "Concluído" || f.status === "Não Aprovado";
+    /* CCB v2.1: Manutenção local — mexe enquanto o chamado está com a casa; depois acompanha; no fim encerra */
+    const local = K.soTecnico(sessao);
+    const comCasa = novo || chamado.status === "Falta orçamento";
+    const travado = local && !comCasa;
+    const podeEncerrar = local && ["Aprovado", "Em Andamento"].indexOf(chamado.status) >= 0;
+    const statusOps = local && comCasa ? op.status.filter(s => ["Falta orçamento", "Aguardando aprovação", "Cancelado"].indexOf(s.nome) >= 0) : op.status;
+    if (travado) consulta = true;
 
     useEffect(() => {
       if (!ehAdmin) return;
@@ -1118,7 +1207,7 @@
 
     function dadosEnvio() {
       const d = Object.assign({}, f);
-      delete d.orcamento;
+      delete d.orcamento; delete d.obs;   /* CCB v2.1: observação interna saiu da tela (o que existe fica guardado) */
       if (ehAdmin && orc) {
         const num = l => l.map(r => { const x = Object.assign({}, r); ["qtd", "unit", "metros"].forEach(k => { if (k in x) x[k] = nTxt(x[k]); }); return x; });
         d.orcamento = {
@@ -1180,6 +1269,13 @@
       } catch (x) { if (w) w.close(); setErro(x.message); setEnviando(false); }
     }
 
+    async function encerrar() {   /* CCB v2.1: Manutenção local encerra no fim */
+      if (!(await K.confirmar({ titulo: "Encerrar o chamado " + chamado.numero + "?", texto: "O chamado passa para Concluído.", botao: "Encerrar" }))) return;
+      setEnviando(true);
+      try { const c = await api("chamados.mudar_status", { id: chamado.id, status: "Concluído" }); K.avisar("Chamado " + c.numero + " encerrado."); aoSalvar(c); }
+      catch (x) { setErro(x.message); setEnviando(false); }
+    }
+
     function listaCompra() {
       const w = window.open("", "_blank");
       escreverJanela(w, listaCompraHTML({ numero: chamado.numero, tipoServico: f.tipoServico }, orc, { nome: f.clienteNome }, ctxDoc()));
@@ -1192,6 +1288,7 @@
     if (ehAdmin && orc) rodape.push(h("button", { key: "p", className: "bt", onClick: () => salvar(true), disabled: enviando }, "Salvar e gerar PDF"));
     rodape.push(h("button", { key: "s", className: "bt bt-marca", onClick: () => salvar(false), disabled: enviando || carga === "carregando" }, enviando ? "Salvando…" : novo ? "Abrir chamado" : "Salvar chamado"));
     if (consulta) { rodape.length = 0; rodape.push(h("button", { key: "f", className: "bt bt-marca", onClick: aoFechar }, "Fechar")); }   /* v1.22.0: só consulta */
+    if (podeEncerrar) rodape.unshift(h("button", { key: "enc", className: "bt bt-marca", disabled: enviando, onClick: encerrar }, "Encerrar chamado"));
 
     if (osTela && osOp && K.OS) {
       if (osTela.nova) return h(K.OS.NovaOS, { op: osOp, chamado: Object.assign({}, chamado, { tipoServico: f.tipoServico || chamado.tipoServico, comQuemFalar: f.comQuemFalar || chamado.comQuemFalar }),
@@ -1201,7 +1298,7 @@
 
     return h(Painel, {
       titulo: novo ? "Novo chamado" : "Chamado " + chamado.numero, largo: ehAdmin,
-      sub: novo ? "O número é gerado ao salvar." : chamado.clienteNome + " · aberto em " + dataBR(chamado.abertoEm),
+      sub: novo ? "O número é gerado ao salvar." : chamado.clienteNome + " · aberto em " + dataBR(chamado.abertoEm) + (chamado.criadoPorNome ? " · criado por " + chamado.criadoPorNome : ""),
       aoFechar, rodape,
     },
       h(Aviso, null, erro),
@@ -1209,11 +1306,15 @@
       !novo ? h(AcompProposta, { chamado, status: f.status }) : null,
       !novo ? h(OSDoChamado, { chamado: Object.assign({}, chamado, { status: f.status }), sessao, versao: osVersao,
         aoAbrirNova: () => abrirOS({ nova: true }), aoAbrirOS: id => abrirOS({ id }) }) : null,
-      h("div", { className: "campo" }, h("span", null, "Casa de Oração"), h(EscolheCliente, { valor: f.clienteId, rotulo: f.clienteNome,
+      travado ? h(Aviso, { tipo: "ok" }, "Onde está: " + ({ "Aguardando aprovação": "com o Apoio / a Gestão para aprovação", "Aprovado": "aprovado, aguardando a execução", "Em Andamento": "em execução" }[chamado.status] || chamado.status) + ". Você acompanha, sem alterar." + (podeEncerrar ? " Quando o serviço terminar, use \"Encerrar chamado\"." : "")) : null,
+      !novo ? h(SegDesignados, { chamado, op, sessao, aoMudar: c => aoSalvar(c, true) }) : null,
+      !novo && K.AnexosChamado ? h("div", { className: "bloco", style: { padding: "4px 14px 12px" } }, h(K.AnexosChamado, { chamadoId: chamado.id, sessao, somenteLeitura: K.temPerfil(sessao, "procurador") && !K.temPerfil(sessao, "admin", "coord", "tecnico") })) : null,
+      h("fieldset", { disabled: travado || (consulta && !local), className: "ch-campos" },
+      h("div", { className: "campo" }, h("span", null, "Casa de Oração"), local ? h("div", { className: "entrada-texto" }, f.clienteNome || "—") : h(EscolheCliente, { valor: f.clienteId, rotulo: f.clienteNome,
         aoEscolher: c => setF(p => Object.assign({}, p, { clienteId: c.id, clienteNome: c.nome, comQuemFalar: p.comQuemFalar || c.contato || "" })) })),
       h("div", { className: "linha-campos" },
         h(Campo, { rotulo: "Status" },
-          h("select", { value: f.status, onChange: e => mudar("status")(e.target.value) }, op.status.map(s => h("option", { key: s.nome, value: s.nome }, s.nome)))),
+          h("select", { value: f.status, disabled: travado, onChange: e => mudar("status")(e.target.value) }, (statusOps.some(s => s.nome === f.status) ? statusOps : [{ nome: f.status }].concat(statusOps)).map(s => h("option", { key: s.nome, value: s.nome }, s.nome)))),
         h(Campo, { rotulo: "Tipo de serviço" },
           h("select", { value: f.tipoServico || "", onChange: e => mudar("tipoServico")(e.target.value) },
             h("option", { value: "" }, "—"), op.tipos.map(t => h("option", { key: t, value: t }, t)),
@@ -1227,9 +1328,34 @@
         h(Campo, { rotulo: "Aberto em" }, h(Texto, { valor: f.abertoEm, aoMudar: mudar("abertoEm"), type: "date" })),
         final ? h(Campo, { rotulo: "Fechado em" }, h(Texto, { valor: f.fechadoEm, aoMudar: mudar("fechadoEm"), type: "date" })) : null),
       h(Campo, { rotulo: "Descrição do problema e do serviço a executar", dica: "O que a casa relatou e o que vai ser feito. Sai no orçamento e na OS." }, h("textarea", { value: f.necessidade || "", onChange: e => mudar("necessidade")(e.target.value) })),
-      h(Campo, { rotulo: "Observação interna", dica: "Não sai no orçamento." }, h("textarea", { value: f.obs || "", onChange: e => mudar("obs")(e.target.value) })),
       ehAdmin ? (carga !== "ok" ? h("div", { className: "vazio" }, carga === "carregando" ? "Carregando orçamento…" : h(Aviso, null, carga))
-        : h(Orcamento, { orc, setOrc, cat, f, mudar, recebidoTravado: finTemParcelas })) : null);
+        : h(Orcamento, { orc, setOrc, cat, f, mudar, recebidoTravado: finTemParcelas })) : null));
+  }
+
+  /* CCB v2.1: técnicos da Segurança do Trabalho designados para o serviço */
+  function SegDesignados({ chamado, op, sessao, aoMudar }) {
+    const lista = chamado.segDesignados || [];
+    const pode = K.temPerfil(sessao, "admin", "coord", "seguranca") && (op.tecnicosSeg || []).length > 0;
+    const [editando, setEditando] = useState(false);
+    const [sel, setSel] = useState(lista.map(x => x.id));
+    const [salvando, setSalvando] = useState(false);
+    if (!lista.length && !pode) return null;
+    async function salvar() {
+      setSalvando(true);
+      try { const c = await api("chamados.seg.designar", { chamadoId: chamado.id, usuarioIds: sel }); K.avisar("Segurança do Trabalho atualizada."); setEditando(false); aoMudar(c); }
+      catch (x) { K.avisar(x.message, true); }
+      setSalvando(false);
+    }
+    return h("div", { className: "bloco", style: { padding: "12px 14px" } },
+      h("div", { className: "ch-acomp-cab" }, h("b", null, "Segurança do Trabalho no serviço"), h("span", { style: { flex: 1 } }),
+        pode && !editando ? h("button", { type: "button", className: "bt bt-p", onClick: () => setEditando(true) }, lista.length ? "Alterar" : "Designar técnico") : null),
+      editando ? h("div", null,
+        h("div", { style: { display: "flex", flexWrap: "wrap", gap: "6px 16px", margin: "8px 0" } }, op.tecnicosSeg.map(t => h("label", { key: t.id, className: "check" },
+          h("input", { type: "checkbox", checked: sel.indexOf(t.id) >= 0, onChange: e => setSel(e.target.checked ? sel.concat([t.id]) : sel.filter(x => x !== t.id)) }), " " + t.nome))),
+        h("div", { style: { display: "flex", gap: 8, justifyContent: "flex-end" } },
+          h("button", { type: "button", className: "bt bt-p", onClick: () => setEditando(false) }, "Cancelar"),
+          h("button", { type: "button", className: "bt bt-p bt-marca", disabled: salvando, onClick: salvar }, salvando ? "Salvando…" : "Salvar")))
+      : h("p", { className: "cel-sub", style: { margin: "6px 0 0" } }, lista.length ? "Designado(s): " + lista.map(x => x.nome).join(", ") + ". O parecer fica no quadro \"Aprovação\"." : "Nenhum técnico de segurança designado."));
   }
 
   /* v1.14.0: seletor de serviço com busca (sem acento, por partes do nome), mostra o preço do catálogo
@@ -1314,7 +1440,7 @@
 
     return h("div", { className: "orc" },
       /* mão de obra */
-      h("div", { className: "secao-titulo" }, "Mão de obra (serviços)"),
+      h("div", { className: "secao-titulo" }, "Serviços a serem executados"),
       /* v1.14.0: cada serviço numa linha larga — o nome ocupa a linha inteira no celular, com busca no catálogo */
       orc.servicos.length ? h("div", { className: "orc-servs" }, orc.servicos.map((r, i) => h("div", { key: i, className: "orc-serv" },
         h("div", { className: "orc-serv-nome" }, h(EscolheServico, { valor: r.nome, servicos, aoMudar: v => nomeServico(i, v), foco: !r.nome && i === orc.servicos.length - 1 })),
@@ -1339,9 +1465,8 @@
       h("div", { className: "secao-titulo" }, "Valores"),
       h("div", { className: "orc-totais" },
         h("div", { className: "orc-resumo" },
-          h("div", null, h("span", null, "Mão de obra"), h("b", null, BRL(t.mdo))),
-          h("div", null, h("span", null, "Materiais"), h("b", null, BRL(t.mat))),
-          h("div", { className: "orc-final" }, h("span", null, "Valor do orçamento"), h("b", null, BRL(t.total))))));
+          h("div", { className: "orc-final" }, h("span", null, "Valor estimado de materiais"), h("b", null, BRL(t.matBruto)))),
+        h("p", { className: "cel-sub" }, "É este valor que define quem aprova (alçada).")));
 
   }
 
@@ -1544,6 +1669,6 @@
   K.CRM = { FormChamado, EscolheCliente,   /* usado pela tela Início */
     /* v1.15.0: peças reaproveitadas pelo módulo de Contratos (contratos.js) */
     useEstreito, ctxDocDe, docEstilo, docCabecalho, escreverJanela, esc, nl2br, dataBR, hojeISO, BRL };
-  K.modulos.chamados = { titulo: "Chamados", icone: "crm", perfis: ["admin", "coord", "gestao", "procurador", "seguranca"], grupo: "Manutenção", Tela: Chamados };
+  K.modulos.chamados = { titulo: "Chamados", icone: "crm", perfis: ["admin", "coord", "gestao", "procurador", "seguranca", "tecnico"], grupo: "Manutenção", Tela: Chamados };
   K.modulos.catalogo = { titulo: "Catálogo e preços", icone: "etiqueta", perfis: ["admin", "coord"], grupo: "Manutenção", Tela: Catalogo };
 })();

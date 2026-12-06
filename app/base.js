@@ -426,12 +426,26 @@
 
   /* ---------------- formatos ---------------- */
 
-  const PERFIS = { admin: "Administrador", financeiro: "Financeiro", comercial: "Comercial", coord: "Coordenação", gestao: "Gestão", procurador: "Procurador", seguranca: "Segurança do Trabalho", tecnico: "Técnico", orientadora: "Orientadora CNS", coord_cns: "Coordenação CNS", compras: "Compras", cliente: "Casa de Oração" };   /* CCB v2 */
+  /* CCB v2.1: nomes da CCB — Apoio (coord, no seu grupo), Gestão da Manutenção, Manutenção local (tecnico, presa à casa) */
+  const PERFIS = { admin: "Administrador", financeiro: "Financeiro", comercial: "Comercial", coord: "Apoio", gestao: "Gestão da Manutenção", sec_manut: "Secretário da Manutenção", procurador: "Procurador", seguranca: "Segurança do Trabalho", tecnico: "Manutenção local", escrita: "Escrita", orientadora: "Orientadora CNS", coord_cns: "Coordenação CNS", compras: "Compras", sec_setor: "Secretaria do Setor", cliente: "Casa de Oração" };
+  /* CCB v2.1: departamentos = perfis organizados; "local" = presa a uma Casa de Oração; "grupo" = marca os grupos */
+  const DEPARTAMENTOS = [
+    { nome: "Manutenção", perfis: [
+      { p: "gestao", d: "Acesso total: todas as casas e grupos" }, { p: "sec_manut", d: "Acesso total aos chamados de todas as casas e grupos" },
+      { p: "coord", d: "Acesso total no seu grupo (8.1, 8.2…)", grupo: true }, { p: "procurador", d: "Aprova os chamados acima da alçada da Gestão" },
+      { p: "tecnico", d: "Chamados e OS da própria casa", local: true }] },
+    { nome: "CNS Limpeza", perfis: [{ p: "coord_cns", d: "Ciclos, catálogo, análise final" }, { p: "orientadora", d: "Pedidos e visitas do seu grupo", grupo: true }, { p: "compras", d: "Consolidação e compra" }] },
+    { nome: "Segurança do Trabalho", perfis: [{ p: "seguranca", d: "Parecer, EPI e certificados" }] },
+    { nome: "Secretaria do Setor", perfis: [{ p: "sec_setor", d: "Publica eventos, reuniões e documentos" }] },
+    { nome: "Casa de Oração", perfis: [{ p: "cliente", d: "Conta da casa: pede manutenção e limpeza", local: true }, { p: "escrita", d: "Vê tudo da própria casa", local: true }] },
+    { nome: "Administração", perfis: [{ p: "admin", d: "Administra o sistema e os usuários" }] },
+  ];
+  const departamentoDe = p => { const d = DEPARTAMENTOS.find(x => x.perfis.some(y => y.p === p)); return d ? d.nome : "Outros"; };
   /* v1.22.0: perfis acumulados — o acesso é a soma do perfil principal com os extras em vigor */
   const perfisDe = s => { const u = (s && s.usuario) || {}; return Array.isArray(u.perfis) && u.perfis.length ? u.perfis : [u.perfil]; };
   const temPerfil = (s, ...p) => perfisDe(s).some(x => p.indexOf(x) >= 0);
-  const veValores = s => temPerfil(s, "admin", "comercial", "financeiro", "coord", "gestao", "procurador", "seguranca");   /* CCB v2 */
-  const soConsultaCRM = s => temPerfil(s, "financeiro", "gestao", "procurador", "seguranca") && !temPerfil(s, "admin", "comercial", "coord");
+  const veValores = s => temPerfil(s, "admin", "comercial", "financeiro", "coord", "gestao", "procurador", "seguranca", "tecnico", "escrita");   /* CCB v2 · v2.1: a Manutenção local estima materiais */
+  const soConsultaCRM = s => temPerfil(s, "financeiro", "gestao", "procurador", "seguranca", "escrita") && !temPerfil(s, "admin", "comercial", "coord", "tecnico");
   const soTecnico = s => temPerfil(s, "tecnico") && !temPerfil(s, "admin", "coord");
 
   function dataHora(s) {
@@ -792,7 +806,7 @@
     useTema, definirTema, BotaoTema, EscolhaTema, Avatar,   /* v1.35.0 */
     useReabrir, itemParaReabrir, rascAvisarPendentes,   /* v1.27.0 */
     h, api, enviarArquivo, urlAnexo, ErroServidor, aplicarTema, offline, useSync, IndicadorSync,
-    PERFIS, dataHora, iniciais, senhaBoa, perfisDe, temPerfil, veValores, soConsultaCRM, soTecnico,
+    PERFIS, DEPARTAMENTOS, departamentoDe, dataHora, iniciais, senhaBoa, perfisDe, temPerfil, veValores, soConsultaCRM, soTecnico,
     Icone, Campo, Texto, Senha, Aviso, Painel, Confirmacoes, confirmar, Avisos, avisar, useDados,
     aoPerderSessao: null,
     /* v1.19.0: módulos liberados para a empresa (vem no auth.eu; null = todos) */

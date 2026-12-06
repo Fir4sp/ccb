@@ -35,3 +35,6 @@ INSERT INTO cns_produtos (id, tenant_id, codigo, fornecedor, nome, familia, vari
  (2, 1, 'CCL-002', 'Lótus', 'Detergente neutro', NULL, NULL, 'frasco 500 ml', 'frasco', 'cozinha', 51, 2.50, 12, NULL, 1, 2),
  (3, 1, 'CCL-003', NULL, 'Luva de borracha M', 'Luva de borracha', 'M', 'par', 'par', 'epi', NULL, 6.00, 2, NULL, 1, 3),
  (4, 1, 'CCL-004', NULL, 'Cera antiga', NULL, NULL, 'lata', 'lata', 'outros', NULL, NULL, NULL, NULL, 0, 4);
+-- CCB v2.1: ministério e foto da casa (complemento das casas)
+INSERT INTO casas_ministerio (tenant_id, casa_id, cargo, nome, telefone, ordem) VALUES (1, 2, 'Ancião', 'Irmão Fictício', '11 90000-0001', 1), (1, 2, 'Diácono', 'Irmão Teste', NULL, 2);
+INSERT INTO anexos (id, tenant_id, dono_tipo, dono_id, categoria, caminho, nome_original, mime, tamanho, capa) VALUES (60, 1, 'casa', 2, 'foto_casa', '1/2026/11/agua.jpg', 'fachada.jpg', 'image/jpeg', 1000, 1);

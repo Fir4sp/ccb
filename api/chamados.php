@@ -41,7 +41,7 @@ const CH_TIPOS_PADRAO = [
 ];
 const CH_ALCADAS_PADRAO = ['coord' => 500, 'gestao' => 1000];
 const CH_NIVEIS = ['coord' => 1, 'gestao' => 2, 'procurador' => 3];
-const CH_NIVEL_NOME = ['coord' => 'Coordenação', 'gestao' => 'Gestão', 'procurador' => 'Procurador'];
+const CH_NIVEL_NOME = ['coord' => 'Apoio', 'gestao' => 'Gestão da Manutenção', 'procurador' => 'Procurador'];
 const CH_ORIGENS = [];
 
 function ch_cfg_json($tid, $chave) {
@@ -69,7 +69,7 @@ function ch_nivel_exigido($tid, $valor) {
 /* maior alçada da pessoa (0 = não aprova). O Administrador não aprova: dê a ele o perfil da alçada. */
 function ch_nivel_de($u) {
     $n = 0;
-    foreach (['coord', 'gestao', 'procurador'] as $p) if (tem_perfil($u, $p)) $n = max($n, CH_NIVEIS[$p]);
+    foreach (['coord', 'gestao', 'procurador'] as $p) if (in_array($p, perfis_reais($u), true)) $n = max($n, CH_NIVEIS[$p]);   /* CCB v2.1: o "coord" do Secretário da Manutenção não aprova */
     return $n;
 }
 function ch_aprovacao($c, $u, $tid) {
@@ -93,14 +93,65 @@ function ch_aprovacao($c, $u, $tid) {
 function ch_conferir_passagem($statusNovo, $c) {
     if ((CH_STATUS[$statusNovo] ?? '') !== 'ganho') return;
     if (!empty($c['aprovado_por'])) return;
-    erro('Este chamado ainda não foi aprovado. Use o quadro "Aprovação" (Coordenação até o valor da alçada, depois Gestão e Procurador).', 409, 'SEM_APROVACAO');
+    erro('Este chamado ainda não foi aprovado. Use o quadro "Aprovação" (Apoio até o valor da alçada, depois Gestão da Manutenção e Procurador).', 409, 'SEM_APROVACAO');
 }
 
 const CH_CAMPOS_VALOR = ['valor', 'recebido', 'custo', 'rt', 'imposto', 'notaFiscal'];
 const CH_AGUARDANDO = 'Aguardando aprovação';
 const CH_VENCENDO_DIAS = 3;   /* "vencendo" = faltam 3 dias ou menos */
 
-function ch_ve_valores($u) { return ve_valores($u); }   /* v1.22.0: admin, comercial e financeiro */
+function ch_ve_valores($u) { return ve_valores($u) || tem_perfil($u, 'tecnico', 'escrita'); }   /* v1.22.0 · CCB v2.1: a Manutenção local estima os materiais da casa */
+
+/* CCB v2.1 — Manutenção local (perfil tecnico preso à casa): mexe no chamado enquanto ele está com a casa
+   ("Falta orçamento"); depois só acompanha; no fim (Aprovado / Em Andamento) pode encerrar. */
+const CH_COM_A_CASA = ['Falta orçamento'];
+const CH_LOCAL_PODE_ENCERRAR = ['Aprovado', 'Em Andamento'];
+function ch_local_regras($u, $statusNovo, $atual) {
+    if (!so_local($u)) return 'livre';
+    if (!tem_perfil($u, 'tecnico')) erro('A Escrita acompanha os chamados da casa, sem alterar.', 403, 'SEM_PERMISSAO');
+    if (!$atual) {
+        if (!in_array($statusNovo, ['Falta orçamento', CH_AGUARDANDO], true)) erro('Chamado novo começa em "Falta orçamento" ou vai para aprovação.', 403, 'SEM_PERMISSAO');
+        return 'livre';
+    }
+    if (in_array($atual['status'], CH_COM_A_CASA, true)) {
+        if (!in_array($statusNovo, ['Falta orçamento', CH_AGUARDANDO, 'Cancelado'], true)) erro('Daqui o chamado só pode ir para aprovação ou ser cancelado.', 403, 'SEM_PERMISSAO');
+        return 'livre';
+    }
+    if ($statusNovo === 'Concluído' && in_array($atual['status'], CH_LOCAL_PODE_ENCERRAR, true)) return 'so_status';
+    if ($statusNovo === $atual['status']) return 'nada';
+    erro('O chamado está com o Apoio / a Gestão (' . $atual['status'] . '). Você acompanha onde ele está, sem alterar.', 403, 'SEM_PERMISSAO');
+}
+/* casas que a pessoa enxerga na Área da Casa de Oração: casa (cliente) e perfis locais */
+function ch_casas_da_pessoa($u) {
+    if (($u['perfil'] ?? '') === 'cliente') return unidades_cliente($u) ?: [];
+    if (tem_perfil($u, ...PERFIS_LOCAIS) && casa_local($u)) return [casa_local($u)];
+    return [];
+}
+/* anexos do chamado: fotos do problema e arquivos de orçamento */
+function ch_anexos($chamadoId, $tid) {
+    return array_map(function ($a) { return ['id' => (int) $a['id'], 'categoria' => $a['categoria'], 'nome' => $a['nome_original'], 'mime' => $a['mime'],
+                                              'imagem' => strpos((string) $a['mime'], 'image/') === 0, 'por' => $a['por'], 'porId' => $a['criado_por'] !== null ? (int) $a['criado_por'] : null, 'em' => $a['criado_em']]; },
+        linhas("SELECT a.id, a.categoria, a.nome_original, a.mime, a.criado_por, a.criado_em, u.nome AS por FROM anexos a LEFT JOIN usuarios u ON u.tenant_id = a.tenant_id AND u.id = a.criado_por
+                 WHERE a.tenant_id = ? AND a.dono_tipo = 'chamado' AND a.dono_id = ? AND a.excluido_em IS NULL ORDER BY a.id", [$tid, $chamadoId]));
+}
+/* o chamado de uma casa que a pessoa enxerga (Área da Casa, perfis locais, Manutenção) */
+function ch_do_escopo_ou_casa($id, $tid, $u) {
+    $casas = ch_casas_da_pessoa($u);
+    if (($u['perfil'] ?? '') === 'cliente') {
+        $c = linha("SELECT id, numero, cliente_id, status FROM chamados WHERE id = ? AND tenant_id = ? AND excluido_em IS NULL", [$id, $tid]);
+        if (!$c || !in_array((int) $c['cliente_id'], $casas, true)) erro('Chamado não encontrado.', 404, 'NAO_ENCONTRADO');
+        return $c;
+    }
+    return chamado_da_empresa($id, $tid);
+}
+/* CCB v2.1: técnicos da Segurança do Trabalho designados para o chamado */
+function ch_seg_designados($chamadoId, $tid) {
+    try {
+        return array_map(function ($r) { return ['id' => (int) $r['id'], 'nome' => $r['nome'], 'em' => $r['criado_em']]; },
+            linhas("SELECT u.id, u.nome, d.criado_em FROM chamado_seg_designados d JOIN usuarios u ON u.tenant_id = d.tenant_id AND u.id = d.usuario_id
+                     WHERE d.tenant_id = ? AND d.chamado_id = ? ORDER BY u.nome", [$tid, $chamadoId]));
+    } catch (Throwable $e) { return []; }
+}
 
 function ch_data($v, $rotulo, $obrigatoria = false) {
     $v = trim((string) ($v ?? ''));
@@ -145,6 +196,8 @@ function chamado_publico($c, $u) {
         'osQtd'        => isset($c['os_qtd']) ? (int) $c['os_qtd'] : 0,
         'proximoRetorno' => $c['proximo_retorno'] ?? null,
         'proposta'     => null,
+        'criadoPorNome'=> $c['criado_por_nome'] ?? null,   /* CCB v2.1 */
+        'segDesignados'=> ch_seg_designados((int) $c['id'], (int) $c['tenant_id']),
     ];
     /* v1.14.0: validade da proposta enviada */
     $out['aprovacao'] = ch_aprovacao($c, $u, (int) $c['tenant_id']);   /* CCB v2 */
@@ -162,7 +215,7 @@ function chamado_publico($c, $u) {
     return $out;
 }
 
-const CH_SELECT = "SELECT ch.*, cl.nome AS cliente_nome, cl.numero AS cliente_numero, cl.telefone AS cliente_telefone, cl.contato AS cliente_contato, u.nome AS responsavel_nome,
+const CH_SELECT = "SELECT ch.*, (SELECT cu.nome FROM usuarios cu WHERE cu.tenant_id = ch.tenant_id AND cu.id = ch.criado_por) AS criado_por_nome, cl.nome AS cliente_nome, cl.numero AS cliente_numero, cl.telefone AS cliente_telefone, cl.contato AS cliente_contato, u.nome AS responsavel_nome,
                           (SELECT COUNT(*) FROM ordens_servico o WHERE o.tenant_id = ch.tenant_id AND o.chamado_id = ch.id AND o.excluido_em IS NULL) AS os_qtd,
                           (SELECT o.enviado_em FROM orcamentos o WHERE o.tenant_id = ch.tenant_id AND o.chamado_id = ch.id AND o.excluido_em IS NULL ORDER BY o.versao DESC LIMIT 1) AS orc_enviado_em,
                           (SELECT o.validade_dias FROM orcamentos o WHERE o.tenant_id = ch.tenant_id AND o.chamado_id = ch.id AND o.excluido_em IS NULL ORDER BY o.versao DESC LIMIT 1) AS orc_validade
@@ -367,9 +420,9 @@ return [
     /* ---------- CCB v2 fase 3: Área da Casa de Oração (perfil "cliente") ---------- */
     /* {clienteId?} → as casas da pessoa, os chamados delas, as visitas do CNS e os atendimentos de manutenção */
     'casa.resumo' => function ($d) {
-        $u = exigir_perfil('cliente');
+        $u = exigir_perfil('cliente', 'tecnico', 'escrita');   /* CCB v2.1: Manutenção local e Escrita veem a área da própria casa */
         $tid = tenant();
-        $uni = unidades_cliente($u) ?: [];
+        $uni = ch_casas_da_pessoa($u);
         if (!$uni) return ['casas' => [], 'tipos' => [], 'chamados' => [], 'visitas' => [], 'atendimentos' => []];
         $sel = (int) ($d['clienteId'] ?? 0);
         $ids = $sel && in_array($sel, $uni, true) ? [$sel] : $uni;
@@ -391,15 +444,15 @@ return [
                          WHERE o.tenant_id = ? AND o.excluido_em IS NULL AND o.cliente_id IN ($in) AND o.tipo " . ($tipo === 'visita' ? "= 'visita'" : "<> 'visita'") . "
                            AND o.status <> 'Cancelada' ORDER BY COALESCE(o.data_prev, DATE(o.criado_em)) DESC, o.id DESC LIMIT 30", [$tid]));
         };
-        return ['casas' => $casas, 'tipos' => array_values(array_map(function ($t) { return $t['nome']; }, ch_tipos($tid))),
+        return ['casas' => $casas, 'tipos' => array_values(array_map(function ($t) { return $t['nome']; }, ch_tipos($tid))), 'podeAbrir' => ($u['perfil'] ?? '') === 'cliente' || tem_perfil($u, 'tecnico'),
                 'chamados' => $chamados, 'visitas' => $os('visita'), 'atendimentos' => $os('manutencao')];
     },
 
     /* a Casa de Oração pede manutenção: {clienteId, tipoServico, necessidade, comQuemFalar} → chamado "Falta orçamento" para a Coordenação */
     'casa.abrir' => function ($d) {
-        $u = exigir_perfil('cliente');
+        $u = exigir_perfil('cliente', 'tecnico');
         $tid = tenant();
-        $uni = unidades_cliente($u) ?: [];
+        $uni = ch_casas_da_pessoa($u);
         $cli = (int) ($d['clienteId'] ?? 0) ?: (count($uni) === 1 ? $uni[0] : 0);
         if (!$cli || !in_array($cli, $uni, true)) erro('Escolha a Casa de Oração.');
         $tipo = txt($d['tipoServico'] ?? '', 60);
@@ -424,13 +477,16 @@ return [
 
     /* listas para os filtros e formulários */
     'opcoes' => function ($d) {
-        exigir_perfil('admin', 'coord');
+        exigir_perfil('admin', 'coord', 'tecnico', 'escrita');
         return [
             'status'  => array_map(function ($s, $c) { return ['nome' => $s, 'categoria' => $c]; }, array_keys(CH_STATUS), CH_STATUS),
             'tipos'   => array_map(function ($t) { return $t['nome']; }, ch_tipos(tenant())),
             'tiposSeguranca' => array_values(array_map(function ($t) { return $t['nome']; }, array_filter(ch_tipos(tenant()), function ($t) { return !empty($t['seguranca']); }))),
             'origens' => CH_ORIGENS,
             'alcadas' => ch_alcadas(tenant()),
+            'tecnicosSeg' => array_map(function ($r) { return ['id' => (int) $r['id'], 'nome' => $r['nome']]; },   /* CCB v2.1 */
+                linhas("SELECT DISTINCT u.id, u.nome FROM usuarios u LEFT JOIN usuario_perfis p ON p.tenant_id = u.tenant_id AND p.usuario_id = u.id
+                         WHERE u.tenant_id = ? AND u.excluido_em IS NULL AND u.status = 'ativo' AND (u.perfil = 'seguranca' OR p.perfil = 'seguranca') ORDER BY u.nome", [tenant()])),
             'responsaveis' => array_map(function ($r) { return ['id' => (int) $r['id'], 'nome' => $r['nome']]; },
                 linhas("SELECT id, nome FROM usuarios WHERE tenant_id = ? AND excluido_em IS NULL AND status = 'ativo'
                           AND perfil IN ('admin','coord','tecnico','comercial') ORDER BY nome", [tenant()])),
@@ -439,7 +495,7 @@ return [
 
     /* {busca?, status?, categoria?, tipo?, clienteId?, ordem?, pagina?} */
     'listar' => function ($d) {
-        $u = exigir_perfil('admin', 'coord');
+        $u = exigir_perfil('admin', 'coord', 'tecnico', 'escrita');
         $tid = tenant();
         $where = "ch.tenant_id = ? AND ch.excluido_em IS NULL" . sql_escopo('ch.cliente_id', $u);   /* CCB v2: coordenação no próprio grupo */
         $par = [$tid];
@@ -507,11 +563,68 @@ return [
     },
 
     'obter' => function ($d) {
-        $u = exigir_perfil('admin', 'coord');
+        $u = exigir_perfil('admin', 'coord', 'tecnico', 'escrita');
         $tid = tenant();
         $c = chamado_publico(chamado_da_empresa((int) ($d['id'] ?? 0), $tid), $u);
         if (ch_ve_valores($u)) $c['orcamento'] = orc_do_chamado($c['id'], $tid);
         return $c;
+    },
+
+    /* ---------- CCB v2.1: anexos do chamado (fotos do problema e arquivos de orçamento) ---------- */
+    /* {chamadoId} */
+    'anexo.listar' => function ($d) {
+        $u = exigir_perfil('admin', 'coord', 'tecnico', 'escrita', 'cliente');
+        $tid = tenant();
+        $c = ch_do_escopo_ou_casa((int) ($d['chamadoId'] ?? 0), $tid, $u);
+        return ch_anexos((int) $c['id'], $tid);
+    },
+    /* upload: arquivo em "arquivo", {chamadoId, categoria: foto|orcamento} */
+    'anexo.enviar' => function ($d) {
+        $u = exigir_perfil('admin', 'coord', 'tecnico', 'escrita', 'cliente');
+        $tid = tenant();
+        $c = ch_do_escopo_ou_casa((int) ($d['chamadoId'] ?? 0), $tid, $u);
+        $cat = ($d['categoria'] ?? '') === 'orcamento' ? 'orcamento' : 'foto';
+        require_once dirname(__DIR__) . '/nucleo/anexos.php';
+        $id = salvar_anexo($_FILES['arquivo'] ?? null, 'chamado', (int) $c['id'], $cat, $cat === 'foto', $cat === 'orcamento');
+        auditar('chamado_anexo', 'chamados', (int) $c['id'], $c['numero'] . ' · ' . $cat);
+        return ch_anexos((int) $c['id'], $tid);
+    },
+    /* {id} — quem enviou, ou Apoio/Gestão/administração */
+    'anexo.excluir' => function ($d) {
+        $u = exigir_perfil('admin', 'coord', 'tecnico', 'escrita', 'cliente');
+        $tid = tenant();
+        $a = linha("SELECT id, dono_id, criado_por FROM anexos WHERE id = ? AND tenant_id = ? AND dono_tipo = 'chamado' AND excluido_em IS NULL", [(int) ($d['id'] ?? 0), $tid]);
+        if (!$a) erro('Arquivo não encontrado.', 404);
+        $c = ch_do_escopo_ou_casa((int) $a['dono_id'], $tid, $u);
+        if ((int) $a['criado_por'] !== (int) $u['id'] && !tem_perfil($u, 'admin', 'coord')) erro('Só quem enviou (ou o Apoio / a Gestão) pode tirar este arquivo.', 403, 'SEM_PERMISSAO');
+        q("UPDATE anexos SET excluido_em = NOW() WHERE id = ? AND tenant_id = ?", [(int) $a['id'], $tid]);
+        auditar('chamado_anexo_excluir', 'chamados', (int) $c['id'], (string) $c['numero']);
+        return ch_anexos((int) $c['id'], $tid);
+    },
+
+    /* ---------- CCB v2.1: técnicos da Segurança do Trabalho no chamado ---------- */
+    /* {chamadoId, usuarioIds:[]} — Apoio/Gestão/administração ou a própria Segurança do Trabalho */
+    'seg.designar' => function ($d) {
+        $u = exigir_perfil('admin', 'coord', 'seguranca');
+        $tid = tenant();
+        $c = chamado_da_empresa((int) ($d['chamadoId'] ?? 0), $tid);
+        $ids = [];
+        foreach (array_unique(array_map('intval', (array) ($d['usuarioIds'] ?? []))) as $x) {
+            $ok = valor("SELECT u.id FROM usuarios u LEFT JOIN usuario_perfis p ON p.tenant_id = u.tenant_id AND p.usuario_id = u.id AND p.perfil = 'seguranca'
+                          WHERE u.id = ? AND u.tenant_id = ? AND u.excluido_em IS NULL AND u.status = 'ativo' AND (u.perfil = 'seguranca' OR p.id IS NOT NULL)", [$x, $tid]);
+            if ($ok) $ids[] = $x;
+        }
+        $antes = array_column(ch_seg_designados((int) $c['id'], $tid), 'id');
+        q("DELETE FROM chamado_seg_designados WHERE tenant_id = ? AND chamado_id = ?", [$tid, (int) $c['id']]);
+        foreach ($ids as $x) q("INSERT INTO chamado_seg_designados (tenant_id, chamado_id, usuario_id, criado_por) VALUES (?, ?, ?, ?)", [$tid, (int) $c['id'], $x, (int) $u['id']]);
+        $novos = array_values(array_diff($ids, $antes));
+        if ($novos) {
+            $nomes = implode(', ', array_column(linhas("SELECT nome FROM usuarios WHERE tenant_id = ? AND id IN (" . implode(',', $novos) . ")", [$tid]), 'nome'));
+            ch_acomp_registrar((int) $c['id'], 'parecer', 'Segurança do Trabalho designada: ' . $nomes, null, $tid, (int) $u['id']);
+            if (function_exists('notificar')) notificar($tid, $novos, 'Chamado ' . $c['numero'] . ': você foi designado(a)', $c['cliente_nome'] . ' · ' . $c['tipo_servico'], 'chamado:' . $c['id'], 'chamado', (int) $u['id']);
+        }
+        auditar('chamado_seg_designar', 'chamados', (int) $c['id'], $c['numero'] . ' · ' . count($ids));
+        return chamado_publico(chamado_da_empresa((int) $c['id'], $tid), $u);
     },
 
     /* indicadores do topo (valores só para o administrador)
@@ -521,7 +634,7 @@ return [
          perdidos = fechado_em (Não Aprovado) · novos clientes = data de criação registrada na auditoria
        "Em aberto" é a foto de agora (não depende do período). Nada é apagado nem zerado. */
     'resumo' => function ($d) {
-        $u = exigir_perfil('admin', 'coord');
+        $u = exigir_perfil('admin', 'coord', 'tecnico', 'escrita');
         $tid = tenant();
         $de  = ch_data($d['de'] ?? '', 'o início do período');
         $ate = ch_data($d['ate'] ?? '', 'o fim do período');
@@ -572,7 +685,7 @@ return [
 
     /* cria (sem id) ou edita (com id). Coordenação não altera valores. */
     'salvar' => function ($d) {
-        $u = exigir_perfil('admin', 'coord');
+        $u = exigir_perfil('admin', 'coord', 'tecnico');
         $tid = tenant();
         $id = (int) ($d['id'] ?? 0);
 
@@ -599,9 +712,9 @@ return [
             'necessidade'    => txt_ou_null($d['necessidade'] ?? '', 5000),
             'aberto_em'      => $abertoEm,
             'andamento'      => max(0, min(100, (int) ($d['andamento'] ?? 0))),
-            'obs'            => txt_ou_null($d['obs'] ?? '', 5000),
             'responsavel_id' => $respId,
         ];
+        if (array_key_exists('obs', $d)) $campos['obs'] = txt_ou_null($d['obs'], 5000);   /* CCB v2.1: a tela não mostra mais; o que já existe fica guardado */
         $orc = null; $tot = null;
         if (ch_ve_valores($u)) {
             $campos['recebido'] = ch_dinheiro($d['recebido'] ?? null, 'recebido') ?? 0;
@@ -610,11 +723,9 @@ return [
                 /* igual ao painel: com nota = imposto ligado; havendo itens, valor/imposto/RT vêm do orçamento (conta feita aqui no servidor) */
                 $orc = orc_normalizar($d['orcamento'], orc_markup($tid));
                 $tot = orc_totais($orc);
-                $campos['nota_fiscal'] = $orc['imposto']['on'] ? 1 : 0;
                 if ($tot['temItens']) {
-                    $campos['valor']   = $tot['total'];
-                    $campos['imposto'] = $orc['imposto']['on'] ? $tot['imposto'] : null;
-                    $campos['rt']      = $orc['rt']['on'] ? $tot['rt'] : null;
+                    /* CCB v2.1: o valor do chamado (e da alçada) é o valor estimado de materiais; imposto/RT antigos ficam como estão */
+                    $campos['valor']   = $tot['materiais'];
                 } else {
                     $campos['valor'] = ch_dinheiro($d['valor'] ?? null, 'valor');
                 }
@@ -626,6 +737,15 @@ return [
 
         if ($id) {
             $atual = chamado_da_empresa($id, $tid);
+            /* CCB v2.1: Manutenção local */
+            $regra = ch_local_regras($u, $status, $atual);
+            if ($regra === 'nada') return chamado_publico($atual, $u) + ['orcamento' => orc_do_chamado($id, $tid)];
+            if ($regra === 'so_status') {
+                q("UPDATE chamados SET status = 'Concluído', fechado_em = ? WHERE id = ? AND tenant_id = ?", [ch_fechamento('Concluído', $atual['fechado_em']), $id, $tid]);
+                ch_acomp_registrar($id, 'status', 'Chamado encerrado pela Manutenção local.', null, $tid, (int) $u['id']);
+                auditar('chamado_status', 'chamados', $id, $atual['numero'] . ' ' . $atual['status'] . ' → Concluído');
+                return chamado_publico(chamado_da_empresa($id, $tid), $u) + ['orcamento' => orc_do_chamado($id, $tid)];
+            }
             /* CCB v2: aprovação por alçada */
             if ($status !== $atual['status']) ch_conferir_passagem($status, $atual);
             if ((CH_STATUS[$status] ?? '') === 'aberto' && !empty($atual['aprovado_por'])) {
@@ -658,6 +778,7 @@ return [
             db()->commit();
             auditar('chamado_editar', 'chamados', $id, $atual['numero'] . ($atual['status'] !== $status ? ' ' . $atual['status'] . ' → ' . $status : ''));
         } else {
+            ch_local_regras($u, $status, null);   /* CCB v2.1 */
             ch_conferir_passagem($status, []);   /* CCB v2: chamado novo nunca nasce aprovado */
             $campos['fechado_em'] = ch_fechamento($status, null, $fechInf);
             if (ch_tem_ganho_em()) $campos['ganho_em'] = ch_ganho_em($status, null, null);
@@ -687,11 +808,12 @@ return [
 
     /* troca rápida de status (lista/kanban) */
     'mudar_status' => function ($d) {
-        $u = exigir_perfil('admin', 'coord');
+        $u = exigir_perfil('admin', 'coord', 'tecnico');
         $tid = tenant();
         $c = chamado_da_empresa((int) ($d['id'] ?? 0), $tid);
         $status = (string) ($d['status'] ?? '');
         if (!isset(CH_STATUS[$status])) erro('Status inválido.');
+        ch_local_regras($u, $status, $c);   /* CCB v2.1 */
         if ($status !== $c['status']) {
             ch_conferir_passagem($status, $c);   /* CCB v2 */
             q("UPDATE chamados SET status = ?, fechado_em = ? WHERE id = ? AND tenant_id = ?",
@@ -758,7 +880,7 @@ return [
 
     /* {id} → histórico de contatos/renovações */
     'acomp.listar' => function ($d) {
-        exigir_perfil('admin', 'coord');
+        exigir_perfil('admin', 'coord', 'tecnico', 'escrita');
         $tid = tenant();
         $c = chamado_da_empresa((int) ($d['id'] ?? 0), $tid);
         try {

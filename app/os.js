@@ -990,7 +990,7 @@
 
   K.CfgChecklists = CfgChecklists;
   /* usado pela tela do chamado (crm.js): criar OS, abrir OS e relatório PDF */
-  K.OS = { NovaOS, DetalheOS, SeloOS, Barra, abrirRelatorio, relatorioDaOS, enviarRelatorioWhats, comprimir, VerFoto, preBaixar };
+  K.OS = { NovaOS, DetalheOS, SeloOS, Barra, abrirRelatorio, relatorioDaOS, enviarRelatorioWhats, comprimir, VerFoto, preBaixar, QuadroAssinatura };   /* CCB v2.1: quadro de assinatura também no EPI e nos certificados */
   /* ---------- trabalho sem internet (v1.12.0) ----------
      O que o técnico faz na OS sem sinal fica na fila do aparelho e a tela já
      mostra o resultado (cópia local da OS). Ao voltar a internet, sobe na ordem. */
@@ -1035,7 +1035,7 @@
   }
 
   K.modulos = K.modulos || {};
-  K.modulos.os = { titulo: "Ordens de serviço", icone: "os", perfis: ["admin", "coord", "tecnico"], grupo: "Operacional", Tela: OrdensServico };
+  K.modulos.os = { titulo: "Ordens de serviço", icone: "os", perfis: ["admin", "coord", "tecnico"], grupo: "Manutenção", Tela: OrdensServico };
   /* CCB v2 fase 3: visitas do CNS Limpeza = OS do tipo visita, na mesma tela da OS */
   K.modulos.visitas = { titulo: "Visitas CNS", icone: "os", perfis: ["admin", "orientadora", "coord_cns"], grupo: "CNS Limpeza",
     Tela: props => h(OrdensServico, Object.assign({}, props, { modo: "visita" })) };

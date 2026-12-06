@@ -682,5 +682,5 @@
 
   K.Tarefas = { FormTarefa, DetalheTarefa, SeloTarefa, ST, PRIO };
   K.modulos = K.modulos || {};
-  K.modulos.tarefas = { titulo: "Tarefas", icone: "tarefas", perfis: ["admin", "comercial", "financeiro", "coord", "tecnico"], grupo: "Operacional", Tela: Tarefas };
+  K.modulos.tarefas = { titulo: "Tarefas", icone: "tarefas", perfis: ["admin", "comercial", "financeiro", "coord", "tecnico"], grupo: "Manutenção", Tela: Tarefas };
 })();

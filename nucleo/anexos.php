@@ -16,7 +16,7 @@ const ANEXO_DOCS = [
     'application/vnd.oasis.opendocument.text' => 'odt',
 ];
 
-function salvar_anexo($arq, $donoTipo, $donoId, $categoria, $somenteImagem = false, $docs = false) {
+function salvar_anexo($arq, $donoTipo, $donoId, $categoria, $somenteImagem = false, $docs = false, $tidPublico = null) {   /* CCB v2.1: $tidPublico = página pública (autocadastro), sem login */
     if (!is_array($arq) || ($arq['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
         $c = $arq['error'] ?? UPLOAD_ERR_NO_FILE;
         if ($c === UPLOAD_ERR_INI_SIZE || $c === UPLOAD_ERR_FORM_SIZE) erro('Arquivo grande demais.');
@@ -42,7 +42,7 @@ function salvar_anexo($arq, $donoTipo, $donoId, $categoria, $somenteImagem = fal
         [$larg, $alt] = $info;
     }
 
-    $tid = tenant();
+    $tid = $tidPublico !== null ? (int) $tidPublico : tenant();
     $rel = $tid . '/' . date('Y') . '/' . date('m');
     $dir = ARQUIVOS_DIR . '/' . $rel;
     if (!is_dir($dir) && !@mkdir($dir, 0750, true)) throw new RuntimeException('Não foi possível criar a pasta de arquivos.');
@@ -52,6 +52,6 @@ function salvar_anexo($arq, $donoTipo, $donoId, $categoria, $somenteImagem = fal
     q("INSERT INTO anexos (tenant_id, dono_tipo, dono_id, categoria, nome_original, caminho, mime, tamanho, largura, altura, criado_por)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       [$tid, $donoTipo, $donoId, $categoria, mb_substr((string) ($arq['name'] ?? ''), 0, 255),
-       $rel . '/' . $nome, $mime, (int) $arq['size'], $larg, $alt, eu()['id']]);
+       $rel . '/' . $nome, $mime, (int) $arq['size'], $larg, $alt, $tidPublico !== null ? null : eu()['id']]);
     return (int) db()->lastInsertId();
 }

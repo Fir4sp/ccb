@@ -6,7 +6,7 @@ require_once dirname(__DIR__) . '/nucleo/termos.php';
 require_once dirname(__DIR__) . '/nucleo/anexos.php';   /* v1.35.1: foto do usuário (salvar_anexo) */   /* v1.14.0: aceite dos Termos de Uso e da Política de Privacidade */
 
 function resposta_eu($u) {
-    if (!isset($u['perfis'])) $u['perfis'] = perfis_carregar($u);   /* v1.22.0 */
+    if (!isset($u['perfis'])) { $u['perfis_reais'] = perfis_carregar($u); $u['perfis'] = perfis_expandir($u['perfis_reais']); }   /* v1.22.0 · CCB v2.1 */
     $t = linha("SELECT * FROM tenants WHERE id = ?", [$u['tenant_id']]);
     return [
         'usuario'     => usuario_publico($u),
@@ -41,6 +41,10 @@ return [
 
         if (!$u || !$confere) {
             login_falhou($kEmail); login_falhou($kIp, LOGIN_MAX_FALHAS_IP);
+            /* CCB v2.1: cadastro feito pelo link ainda aguardando o administrador */
+            if (!$u) { try { $p = linha("SELECT senha_hash, status FROM autocadastros WHERE email = ? AND status IN ('pendente','recusado') ORDER BY id DESC LIMIT 1", [$email]);
+                if ($p && password_verify($senha, $p['senha_hash'])) erro($p['status'] === 'pendente' ? 'Seu cadastro está aguardando liberação do administrador. Você recebe um e-mail quando for liberado.' : 'Seu cadastro não foi liberado. Fale com o administrador.', 403, 'AGUARDANDO'); }
+              catch (ErroApi $e) { throw $e; } catch (Throwable $e) { /* SQL 005 ainda não rodado */ } }
             erro('E-mail ou senha incorretos.', 401, 'CREDENCIAIS');
         }
         if ($u['status'] !== 'ativo')        erro('Usuário inativo. Fale com o administrador da sua empresa.', 403, 'INATIVO');

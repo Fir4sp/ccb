@@ -17,4 +17,6 @@ rotear([
     'notificacoes' => 'notificacoes', /* v1.19.0: sino e push */
     'cns'          => 'cns',          /* CCB v2: CNS Limpeza (regras da v1) */
     'importar'     => 'importar',     /* CCB v2: importação única dos dados da v1 */
+    'seguranca'    => 'seguranca',    /* CCB v2.1: Segurança do Trabalho (EPI, voluntários, certificados) */
+    'secretaria'   => 'secretaria',   /* CCB v2.1: Secretaria do Setor (eventos, reuniões, documentos) */
 ]);

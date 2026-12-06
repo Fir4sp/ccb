@@ -17,6 +17,15 @@ return [
         if ($a['dono_tipo'] === 'contrato' && !tem_perfil($u, 'admin', 'coord', 'comercial', 'financeiro')) erro('Arquivo não encontrado.', 404);
         /* v1.22.0: comprovantes e documentos do financeiro só para administrador e financeiro */
         if ($a['dono_tipo'] === 'fin' && !tem_perfil($u, 'admin', 'financeiro')) erro('Arquivo não encontrado.', 404);
+        /* CCB v2.1: Manutenção local e Escrita — anexos de chamados e OS só da própria casa */
+        if ($u['perfil'] !== 'cliente' && so_local($u) && in_array($a['dono_tipo'], ['chamado', 'os', 'epi_entrega', 'certificado', 'autocadastro'], true)) {
+            $sqlCasa = ['chamado' => "SELECT cliente_id FROM chamados WHERE tenant_id = ? AND id = ?", 'os' => "SELECT cliente_id FROM ordens_servico WHERE tenant_id = ? AND id = ?",
+                        'epi_entrega' => "SELECT cliente_id FROM epi_entregas WHERE tenant_id = ? AND id = ?",
+                        'certificado' => "SELECT v.cliente_id FROM certificados c JOIN voluntarios v ON v.tenant_id = c.tenant_id AND v.id = c.voluntario_id WHERE c.tenant_id = ? AND c.id = ?",
+                        'autocadastro' => "SELECT 0 FROM autocadastros WHERE tenant_id = ? AND id = ?"][$a['dono_tipo']];
+            if ((int) valor($sqlCasa, [$tid, (int) $a['dono_id']]) !== casa_local($u)) erro('Arquivo não encontrado.', 404);
+        }
+        if ($a['dono_tipo'] === 'autocadastro' && !tem_perfil($u, 'admin')) erro('Arquivo não encontrado.', 404);   /* CCB v2.1: foto do pedido de acesso */
         if ($u['perfil'] === 'cliente') {
             $uni = unidades_cliente($u) ?: [0];
             $in = implode(',', array_map('intval', $uni));
@@ -25,6 +34,15 @@ return [
             if (!$pode && $a['dono_tipo'] === 'pmoc')
                 $pode = (bool) valor("SELECT 1 FROM pmoc_visitas v JOIN pmoc_planos p ON p.tenant_id = v.tenant_id AND p.id = v.plano_id
                                        WHERE v.tenant_id = ? AND v.id = ? AND p.cliente_id IN ($in)", [$tid, (int) $a['dono_id']]);
+            if (!$pode && $a['dono_tipo'] === 'secdoc') $pode = true;   /* CCB v2.1: documentos da Secretaria — todos veem */
+            if (!$pode && $a['dono_tipo'] === 'epi_entrega')
+                $pode = (bool) valor("SELECT 1 FROM epi_entregas WHERE tenant_id = ? AND id = ? AND cliente_id IN ($in)", [$tid, (int) $a['dono_id']]);
+            if (!$pode && $a['dono_tipo'] === 'certificado')
+                $pode = (bool) valor("SELECT 1 FROM certificados c JOIN voluntarios v ON v.tenant_id = c.tenant_id AND v.id = c.voluntario_id WHERE c.tenant_id = ? AND c.id = ? AND v.cliente_id IN ($in)", [$tid, (int) $a['dono_id']]);
+            if (!$pode && $a['dono_tipo'] === 'cliente') $pode = in_array((int) $a['dono_id'], array_map('intval', explode(',', $in)), true);   /* CCB v2.1: foto da casa */
+            /* CCB v2.1: fotos e orçamentos do chamado da casa */
+            if (!$pode && $a['dono_tipo'] === 'chamado')
+                $pode = (bool) valor("SELECT 1 FROM chamados WHERE tenant_id = ? AND id = ? AND cliente_id IN ($in)", [$tid, (int) $a['dono_id']]);
             if (!$pode && $a['dono_tipo'] === 'os')
                 $pode = (bool) valor("SELECT 1 FROM ordens_servico WHERE tenant_id = ? AND id = ? AND cliente_id IN ($in)", [$tid, (int) $a['dono_id']]);
             /* v1.28.1: fotos da solicitação feita pelo cliente */

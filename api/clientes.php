@@ -62,7 +62,38 @@ function cliente_publico($c) {
         'obs'        => $c['obs'],
         'criadoEm'   => $c['criado_em'],
         'chamados'   => isset($c['n_chamados']) ? (int) $c['n_chamados'] : null,
+        /* CCB v2.1: ministério, dias de culto e foto da casa */
+        'ministerio' => cli_json($c['ministerio'] ?? null),
+        'cultos'     => cli_json($c['cultos'] ?? null),
+        'fotoId'     => !empty($c['foto_anexo_id']) ? (int) $c['foto_anexo_id'] : null,
     ];
+}
+function cli_json($v) { $x = $v ? json_decode((string) $v, true) : null; return is_array($x) ? $x : []; }
+function cli_tem_v21() {
+    static $t = null;
+    if ($t === null) { try { valor("SELECT ministerio FROM clientes LIMIT 1"); $t = true; } catch (Throwable $e) { $t = false; } }
+    return $t;
+}
+const CLI_DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+/* listas da tela → JSON limpo */
+function cli_ministerio($l) {
+    $out = [];
+    foreach (array_slice(array_values(array_filter(is_array($l) ? $l : [], 'is_array')), 0, 40) as $r) {
+        $x = ['cargo' => mb_substr(trim((string) ($r['cargo'] ?? '')), 0, 60), 'nome' => mb_substr(trim((string) ($r['nome'] ?? '')), 0, 150), 'telefone' => mb_substr(trim((string) ($r['telefone'] ?? '')), 0, 30)];
+        if ($x['nome'] === '' && $x['cargo'] === '') continue;
+        $out[] = $x;
+    }
+    return $out ? json_encode($out, JSON_UNESCAPED_UNICODE) : null;
+}
+function cli_cultos($l) {
+    $out = [];
+    foreach (array_slice(array_values(array_filter(is_array($l) ? $l : [], 'is_array')), 0, 30) as $r) {
+        $dia = (string) ($r['dia'] ?? '');
+        if (!in_array($dia, CLI_DIAS, true)) continue;
+        $hora = preg_match('/^\d{2}:\d{2}$/', (string) ($r['hora'] ?? '')) ? (string) $r['hora'] : '';
+        $out[] = ['dia' => $dia, 'hora' => $hora, 'tipo' => mb_substr(trim((string) ($r['tipo'] ?? '')), 0, 60)];
+    }
+    return $out ? json_encode($out, JSON_UNESCAPED_UNICODE) : null;
 }
 
 function cliente_da_empresa($id, $tid) {
@@ -160,6 +191,10 @@ return [
             'situacao'    => $situacao,
             'obs'         => txt_ou_null($d['obs'] ?? '', 5000),
         ];
+        if (cli_tem_v21()) {   /* CCB v2.1 */
+            if (array_key_exists('ministerio', $d)) $campos['ministerio'] = cli_ministerio($d['ministerio']);
+            if (array_key_exists('cultos', $d)) $campos['cultos'] = cli_cultos($d['cultos']);
+        }
 
         if ($id) {
             cliente_da_empresa($id, $tid);   // confere que é desta empresa
@@ -179,6 +214,27 @@ return [
             auditar('cliente_criar', 'clientes', $id, $campos['numero'] . ' ' . $nome);
         }
         return cliente_publico(cliente_da_empresa($id, $tid));
+    },
+
+    /* CCB v2.1: foto da Casa de Oração — arquivo em "arquivo", {clienteId} */
+    'foto' => function ($d) {
+        exigir_perfil('admin', 'coord');
+        $tid = tenant();
+        $c = cliente_da_empresa((int) ($d['clienteId'] ?? 0), $tid);
+        require_once dirname(__DIR__) . '/nucleo/anexos.php';
+        $aid = salvar_anexo($_FILES['arquivo'] ?? null, 'cliente', (int) $c['id'], 'foto', true);
+        q("UPDATE clientes SET foto_anexo_id = ? WHERE id = ? AND tenant_id = ?", [$aid, (int) $c['id'], $tid]);
+        if (!empty($c['foto_anexo_id'])) q("UPDATE anexos SET excluido_em = NOW() WHERE id = ? AND tenant_id = ? AND dono_tipo = 'cliente'", [(int) $c['foto_anexo_id'], $tid]);
+        auditar('cliente_foto', 'clientes', (int) $c['id'], $c['nome']);
+        return cliente_publico(cliente_da_empresa((int) $c['id'], $tid));
+    },
+    'foto_remover' => function ($d) {
+        exigir_perfil('admin', 'coord');
+        $tid = tenant();
+        $c = cliente_da_empresa((int) ($d['clienteId'] ?? 0), $tid);
+        q("UPDATE clientes SET foto_anexo_id = NULL WHERE id = ? AND tenant_id = ?", [(int) $c['id'], $tid]);
+        if (!empty($c['foto_anexo_id'])) q("UPDATE anexos SET excluido_em = NOW() WHERE id = ? AND tenant_id = ? AND dono_tipo = 'cliente'", [(int) $c['foto_anexo_id'], $tid]);
+        return cliente_publico(cliente_da_empresa((int) $c['id'], $tid));
     },
 
     /* importação em lote a partir da planilha.

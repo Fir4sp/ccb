@@ -48,6 +48,7 @@ final class Acesso
         'admin' => 'administrador', 'cliente' => 'casa_oracao', 'orientadora' => 'orientadora_cns', 'coord_cns' => 'coordenacao_cns',
         'compras' => 'compras', 'coord' => 'coordenacao_manutencao', 'gestao' => 'gestao_manutencao', 'tecnico' => 'equipe_manutencao',
         'procurador' => 'procurador', 'seguranca' => 'seguranca_trabalho',
+        'escrita' => 'casa_oracao', 'sec_manut' => 'gestao_manutencao', 'sec_setor' => 'secretaria_setor',   /* CCB v2.1: a Escrita usa o CNS como a Casa */
     ];
     /* mesmas permissões do CNS que a v1 dava a cada perfil (Catalogo::permissoesDoPerfil) */
     public const PERMISSOES = [

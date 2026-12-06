@@ -130,7 +130,7 @@ function eu($obrigatorio = true) {
         if (!$u || $u['status'] !== 'ativo' || (int) $u['tenant_ativo'] !== 1) {
             $_SESSION = []; session_destroy(); $u = null;
         }
-        if ($u) $u['perfis'] = perfis_carregar($u);   /* v1.22.0: perfil principal + perfis extras em vigor */
+        if ($u) { $u['perfis_reais'] = perfis_carregar($u); $u['perfis'] = perfis_expandir($u['perfis_reais']); }   /* v1.22.0 · CCB v2.1 */
     }
     sessao_liberar();
     if (!$u && $obrigatorio) erro('Sessão expirada. Entre novamente.', 401, 'SEM_SESSAO');
@@ -173,8 +173,14 @@ function tenant() { return (int) eu()['tenant_id']; }
    extras (usuario_perfis), com validade opcional. O acesso é a SOMA dos perfis.
    Perfis: admin · financeiro · comercial · coord · tecnico · cliente (cliente nunca acumula com os internos). */
 /* CCB v2: + gestao (Gestão de Manutenção), procurador e seguranca (Segurança do Trabalho) — aprovam/dão parecer nos chamados */
-const PERFIS_TODOS = ['admin', 'financeiro', 'comercial', 'coord', 'gestao', 'procurador', 'seguranca', 'tecnico', 'orientadora', 'coord_cns', 'compras', 'cliente'];
-const PERFIS_INTERNOS = ['admin', 'financeiro', 'comercial', 'coord', 'gestao', 'procurador', 'seguranca', 'tecnico', 'orientadora', 'coord_cns', 'compras'];   /* CCB v2: + CNS Limpeza */
+/* CCB v2.1: + escrita (Escrita da casa), sec_manut (Secretário da Manutenção), sec_setor (Secretaria do Setor).
+   Nomes na tela: coord = Apoio (no seu grupo) · gestao = Gestão da Manutenção · tecnico = Manutenção local (presa à casa). */
+const PERFIS_TODOS = ['admin', 'financeiro', 'comercial', 'coord', 'gestao', 'sec_manut', 'procurador', 'seguranca', 'tecnico', 'escrita', 'orientadora', 'coord_cns', 'compras', 'sec_setor', 'cliente'];
+const PERFIS_INTERNOS = ['admin', 'financeiro', 'comercial', 'coord', 'gestao', 'sec_manut', 'procurador', 'seguranca', 'tecnico', 'escrita', 'orientadora', 'coord_cns', 'compras', 'sec_setor'];   /* CCB v2: + CNS Limpeza */
+/* perfis presos a uma Casa de Oração (usuarios.cliente_id) */
+const PERFIS_LOCAIS = ['tecnico', 'escrita'];
+/* acesso total a todas as casas e grupos na Manutenção */
+const PERFIS_MANUT_TOTAL = ['admin', 'gestao', 'sec_manut'];
 const PERFIS_APROVACAO = ['gestao', 'procurador', 'seguranca'];
 
 function perfis_carregar($u) {
@@ -187,7 +193,17 @@ function perfis_carregar($u) {
     } catch (Throwable $e) { /* SQL 16 ainda não rodado: só o perfil principal */ }
     return $l;
 }
+/* CCB v2.1: Gestão da Manutenção e Secretário da Manutenção operam como o Apoio (coord), sem limite de grupo.
+   O "coord" acrescentado aqui não dá alçada de aprovação (ch_nivel_de olha os perfis de verdade). */
+function perfis_expandir($l) {
+    if (array_intersect($l, ['gestao', 'sec_manut']) && !in_array('coord', $l, true)) $l[] = 'coord';
+    return $l;
+}
 function perfis_de($u) { return is_array($u['perfis'] ?? null) ? $u['perfis'] : [$u['perfil'] ?? '']; }
+function perfis_reais($u) { return is_array($u['perfis_reais'] ?? null) ? $u['perfis_reais'] : perfis_de($u); }
+/* casa da pessoa de perfil local (Manutenção local / Escrita) — 0 = sem casa */
+function casa_local($u) { return (int) ($u['cliente_id'] ?? 0); }
+function so_local($u) { return tem_perfil($u, ...PERFIS_LOCAIS) && !array_intersect(perfis_reais($u), ['admin', 'coord', 'gestao', 'sec_manut', 'procurador', 'seguranca']); }
 function tem_perfil($u, ...$p) { return (bool) array_intersect(perfis_de($u), $p); }
 /* técnico "puro": restrições de campo valem só para quem não tem também perfil de escritório na operação */
 function so_tecnico($u) { return tem_perfil($u, 'tecnico') && !tem_perfil($u, 'admin', 'coord'); }
@@ -220,17 +236,26 @@ function perfil_permite($u, $perfis) {
    segurança veem todas. null = sem limite; [] = nenhuma casa. */
 function casas_do_escopo($u = null) {
     $u = $u ?? eu();
-    if (!tem_perfil($u, 'coord') || tem_perfil($u, 'admin', 'gestao', 'procurador', 'seguranca')) return null;
+    $reais = perfis_reais($u);
+    if (array_intersect($reais, ['admin', 'gestao', 'sec_manut', 'procurador', 'seguranca'])) return null;
     $k = (int) $u['id'];
     $tid = (int) $u['tenant_id'];
-    try { $gs = array_map('intval', array_column(linhas("SELECT grupo_id FROM usuario_grupos WHERE tenant_id = ? AND usuario_id = ? AND perfil = 'coord'", [$tid, $k]), 'grupo_id')); }
-    catch (Throwable $e) { $gs = []; }
-    if (!$gs) return null;
-    return array_map('intval', array_column(linhas("SELECT id FROM clientes WHERE tenant_id = ? AND grupo_id IN (" . implode(',', $gs) . ")", [$tid]), 'id'));
+    if (in_array('coord', $reais, true)) {   /* Apoio: casas dos grupos marcados (sem grupo marcado = todas) */
+        try { $gs = array_map('intval', array_column(linhas("SELECT grupo_id FROM usuario_grupos WHERE tenant_id = ? AND usuario_id = ? AND perfil = 'coord'", [$tid, $k]), 'grupo_id')); }
+        catch (Throwable $e) { $gs = []; }
+        if (!$gs) return null;
+        $ids = array_map('intval', array_column(linhas("SELECT id FROM clientes WHERE tenant_id = ? AND grupo_id IN (" . implode(',', $gs) . ")", [$tid]), 'id'));
+        if (casa_local($u)) $ids[] = casa_local($u);
+        return array_values(array_unique($ids));
+    }
+    /* CCB v2.1: Manutenção local e Escrita — só a própria Casa de Oração */
+    if (array_intersect($reais, PERFIS_LOCAIS)) return casa_local($u) ? [casa_local($u)] : [];
+    return null;
 }
 function grupos_do_escopo($u = null) {
     $u = $u ?? eu();
     if (casas_do_escopo($u) === null) return null;
+    if (!in_array('coord', perfis_reais($u), true)) return [];
     return array_map('intval', array_column(linhas("SELECT grupo_id FROM usuario_grupos WHERE tenant_id = ? AND usuario_id = ? AND perfil = 'coord'", [(int) $u['tenant_id'], (int) $u['id']]), 'grupo_id'));
 }
 /* trecho SQL " AND <coluna> IN (...)" (só números inteiros) ou "" quando não há limite */
@@ -358,6 +383,7 @@ function usuario_publico($u) {
         'disponibilidade' => $u['disponibilidade'],
         'fotoId'        => ($u['foto_anexo_id'] ?? null) !== null ? (int) $u['foto_anexo_id'] : null,
         'ultimoAcesso'  => $u['ultimo_acesso'],
+        'dataBatismo'   => $u['data_batismo'] ?? null,   /* CCB v2.1 */
     ];
 }
 
